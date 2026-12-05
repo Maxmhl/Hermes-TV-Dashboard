@@ -24,6 +24,7 @@ apt-get update
 apt-get install -y --no-install-recommends \
     ca-certificates curl wget gnupg git python3 python3-venv python3-pip \
     xserver-xorg-core xvfb x11-utils ffmpeg socat procps pciutils kmod libvulkan1 \
+    pkg-config libglvnd-dev \
     fonts-dejavu-core fonts-noto-core
 
 if [ "$ID" = "debian" ]; then
@@ -57,7 +58,7 @@ else
         read -r -p "   und die 'Driver Version' hier eingeben (z. B. 550.142): " HOST_VERSION
     fi
     CONTAINER_VERSION="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1 || true)"
-    if [ "$CONTAINER_VERSION" = "$HOST_VERSION" ]; then
+    if [ "$CONTAINER_VERSION" = "$HOST_VERSION" ] && [ -f /usr/share/glvnd/egl_vendor.d/10_nvidia.json ]; then
         echo "   NVIDIA-Bibliotheken $HOST_VERSION sind schon da"
     else
         log "NVIDIA-Bibliotheken $HOST_VERSION installieren (ohne Kernelmodul, das liefert TrueNAS)"

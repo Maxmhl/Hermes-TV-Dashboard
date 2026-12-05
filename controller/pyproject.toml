@@ -2,7 +2,7 @@
 name = "hermes-tv"
 version = "0.1.0"
 description = "Steuerdienst für das Hermes TV-Dashboard: MCP für Hermes, REST für Home Assistant, CEC über MQTT"
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.110",
     "uvicorn[standard]>=0.29",
