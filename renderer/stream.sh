@@ -31,7 +31,7 @@ log "Encoder: $ENCODER, ${BREITE}x${HOEHE} @ ${FPS} fps, $BITRATE → $ZIEL"
 while true; do
     ffmpeg -hide_banner -loglevel warning -nostdin \
         -f x11grab -draw_mouse 0 -framerate "$FPS" -video_size "${BREITE}x${HOEHE}" -i "${DISPLAY:-:0}.0" \
-        -pix_fmt yuv420p "${VIDEO[@]}" \
+        -pix_fmt yuv420p "${VIDEO[@]}" -bsf:v dump_extra=freq=keyframe \
         -an -f rtsp -rtsp_transport tcp "$ZIEL"
     log "ffmpeg beendet (Code $?), Neustart in 2 s"
     sleep 2

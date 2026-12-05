@@ -10,8 +10,9 @@ import os
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import RedirectResponse
+import httpx
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -130,6 +131,38 @@ async def ui_config() -> dict[str, Any]:
         "frigate": (cfg.frigate.url or "").rstrip("/") or None,
         "rueckgabe": cfg.fernseher.rueckgabe,
     }
+
+
+# --- Stream für den Pi über denselben Port ------------------------------------------
+
+
+@app.get("/stream.ts")
+async def stream_ts() -> StreamingResponse:
+    """Reicht den Dashboard-Stream von go2rtc als MPEG-TS durch.
+
+    So braucht der Pi nur den Port des Steuerdienstes (z. B. 6789), nicht zusätzlich den RTSP-Port.
+    """
+    client = httpx.AsyncClient(timeout=httpx.Timeout(10.0, read=None))
+    anfrage = client.build_request("GET", f"{cfg.go2rtc.url.rstrip('/')}/api/stream.ts", params={"src": "hermes-tv"})
+    try:
+        antwort = await client.send(anfrage, stream=True)
+    except httpx.HTTPError as e:
+        await client.aclose()
+        raise HTTPException(502, f"go2rtc nicht erreichbar: {e}") from e
+    if antwort.status_code != 200:
+        await antwort.aclose()
+        await client.aclose()
+        raise HTTPException(502, f"go2rtc liefert keinen Stream (HTTP {antwort.status_code}) – läuft der Renderer?")
+
+    async def daten():
+        try:
+            async for stueck in antwort.aiter_raw():
+                yield stueck
+        finally:
+            await antwort.aclose()
+            await client.aclose()
+
+    return StreamingResponse(daten(), media_type="video/mp2t", headers={"Cache-Control": "no-store"})
 
 
 # --- WebSocket für die Oberfläche -----------------------------------------------

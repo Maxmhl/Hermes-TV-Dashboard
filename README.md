@@ -28,7 +28,7 @@ Frigate ──MQTT (Ereignisse)─► tv-controller         └── go2rtc hol
 Alles läuft direkt in einem Linux-Container unter TrueNAS als systemd-Dienste. Den NVIDIA-Treiber liefert TrueNAS; im Container werden nur die passenden Bibliotheken nachinstalliert.
 
 1. **TrueNAS:** Apps → Konfiguration → Einstellungen → „Install NVIDIA Drivers“ aktivieren. Danach muss `nvidia-smi` in der TrueNAS-Shell die V100 zeigen. Die GPU darf nicht für VMs isoliert sein.
-2. **Container anlegen:** unter Container (in 25.04: Instanzen) einen Container mit **Debian 12** anlegen, mit eigener IP im Heimnetz. Unter Geräte die NVIDIA-GPU hinzufügen und den Container starten.
+2. **Container anlegen:** unter Container (in 25.04: Instanzen) einen Container mit **Debian 12** oder Ubuntu anlegen. Unter Geräte die NVIDIA-GPU hinzufügen und den Container starten. Hat der Container keine eigene IP im Heimnetz, beim Container eine Weiterleitung (Proxy) anlegen: **TCP, Host-Port 6789 → Container-Port 6789**. Über diesen einen Port laufen Oberfläche, MCP für Hermes und der Stream für den Pi.
 3. **Im Container:**
 
    ```bash
@@ -43,10 +43,12 @@ Alles läuft direkt in einem Linux-Container unter TrueNAS als systemd-Dienste. 
 
    ```bash
    journalctl -u hermes-tv-renderer -f
-   curl -s http://127.0.0.1:8080/api/status | grep -o '"renderer":{[^}]*}'
+   curl -s http://127.0.0.1:6789/api/status | grep -o '"renderer":{[^}]*}'
    ```
 
    Steht beim Renderer „NVIDIA“ oder „Tesla V100“, rechnet die GPU. Steht dort „SwiftShader“, läuft WebGL in Software – das Dashboard funktioniert, God's Eye View wird aber langsam.
+
+Von außen: Oberfläche `http://<TrueNAS-IP>:6789/ui/`, MCP für Hermes `http://<TrueNAS-IP>:6789/mcp`, Stream für den Pi `http://<TrueNAS-IP>:6789/stream.ts`.
 
 Aktualisieren: `git pull && ./nativ/install.sh --update`. Neu konfigurieren: `python3 /opt/hermes-tv/konfigurator.py --nativ`.
 
@@ -94,7 +96,7 @@ sudo reboot
 
 Später ändern: `sudo python3 konfigurator.py --pi` im Repo-Ordner (oder `sudo ./install.sh --neu`).
 
-Danach laufen zwei Dienste: `hermes-tv-player` (mpv, spielt den Stream) und `hermes-tv-agent` (CEC-Befehle per MQTT). Logs: `journalctl -u hermes-tv-agent -f`.
+Der Pi holt den Stream per HTTP über den Port des Steuerdienstes (`http://<IP>:6789/stream.ts`), es muss also kein weiterer Port erreichbar sein. Danach laufen zwei Dienste: `hermes-tv-player` (mpv, spielt den Stream) und `hermes-tv-agent` (CEC-Befehle per MQTT). Logs: `journalctl -u hermes-tv-agent -f`.
 
 ## Hermes anbinden
 
@@ -124,6 +126,7 @@ Das genaue Format hängt von der Hermes-Version ab, siehe dessen Dokumentation.
 | --- | --- | --- |
 | GET | `/api/status` | Gesamter Zustand |
 | GET | `/api/kameras` | Kameras und Gruppen |
+| GET | `/stream.ts` | Der Dashboard-Stream als MPEG-TS (für den Pi) |
 | POST | `/api/anzeigen` | `{"ansicht", "kameras", "ort", "dauer_s"}` |
 | POST | `/api/zurueck` | Startbildschirm |
 | POST | `/api/fertig` | Fernseher zurückgeben |

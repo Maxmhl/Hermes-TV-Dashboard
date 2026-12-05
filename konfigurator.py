@@ -327,23 +327,38 @@ def frage_allgemein(alt: dict) -> dict:
 
 def frage_netzwerk(env: dict) -> dict:
     titel("3/9 Server und Ports")
-    ip = frage("IP-Adresse dieses Rechners bzw. Containers (der Pi holt hier den Stream ab)", eigene_ip(), pflicht=True)
+    weiterleitung = False
+    if NATIV:
+        info("Hat der Container keine eigene IP im Heimnetz, leitet TrueNAS einen Port weiter.")
+        info("Dann läuft alles über diesen einen Port: Oberfläche, MCP für Hermes und der Stream für den Pi.")
+        weiterleitung = ja_nein("Container nur über eine Portweiterleitung von TrueNAS erreichbar?", env.get("WEITERLEITUNG", "1") == "1")
+    if weiterleitung:
+        ip = frage("IP-Adresse von TrueNAS im Heimnetz", env.get("OEFFENTLICHE_IP") or "", pflicht=True)
+    else:
+        ip = frage("IP-Adresse dieses Rechners bzw. Containers (der Pi holt hier den Stream ab)", env.get("OEFFENTLICHE_IP") or eigene_ip(), pflicht=True)
+
     ports = {}
-    for name, schluessel, standard in [
+    liste_ports = [
+        ("Steuerdienst (Oberfläche, MCP, Stream für den Pi)", "CONTROLLER_PORT", 6789 if NATIV else 8080),
         ("go2rtc Web/API", "GO2RTC_API_PORT", 1984),
-        ("RTSP für den Pi", "GO2RTC_RTSP_PORT", 8554),
-        ("WebRTC", "GO2RTC_WEBRTC_PORT", 8555),
-        ("Steuerdienst (MCP, Oberfläche)", "CONTROLLER_PORT", 8080),
-    ]:
+        ("go2rtc RTSP", "GO2RTC_RTSP_PORT", 8554),
+        ("go2rtc WebRTC", "GO2RTC_WEBRTC_PORT", 8555),
+    ]
+    for nr, (name, schluessel, standard) in enumerate(liste_ports):
         vorschlag = int(env.get(schluessel, standard))
         if not port_frei(vorschlag) and str(vorschlag) == env.get(schluessel):
             info(f"Port {vorschlag} ({name}) ist belegt – vermutlich vom laufenden Dashboard, bleibt so")
         elif not port_frei(vorschlag):
-            warnung(f"Port {vorschlag} ({name}) ist auf dieser VM schon belegt")
-            frei = next((p for p in range(vorschlag + 1, vorschlag + 50) if port_frei(p)), vorschlag)
-            vorschlag = frei
-        ports[schluessel] = int(zahl(f"Port {name}", vorschlag, minimum=1))
-    return {"ip": ip, "ports": ports}
+            warnung(f"Port {vorschlag} ({name}) ist hier schon belegt")
+            vorschlag = next((p for p in range(vorschlag + 1, vorschlag + 50) if port_frei(p)), vorschlag)
+        if weiterleitung and nr > 0:
+            ports[schluessel] = vorschlag  # nur innerhalb des Containers benutzt, nicht fragen
+            continue
+        text = f"Port {name}" + (" – diesen Port in TrueNAS weiterleiten" if weiterleitung else "")
+        ports[schluessel] = int(zahl(text, vorschlag, minimum=1))
+    if weiterleitung:
+        info(f"In TrueNAS beim Container eine Weiterleitung (Proxy) anlegen: TCP, Host-Port {ports['CONTROLLER_PORT']} → Container-Port {ports['CONTROLLER_PORT']}")
+    return {"ip": ip, "ports": ports, "weiterleitung": weiterleitung}
 
 
 def frigate_holen(url: str) -> dict | None:
@@ -658,10 +673,13 @@ def server_konfigurieren() -> None:
     go2rtc = {
         "api": {"listen": f":{innen['GO2RTC_API_PORT']}", "origin": "*"},
         "rtsp": {"listen": f":{innen['GO2RTC_RTSP_PORT']}"},
-        "webrtc": {"listen": f":{innen['GO2RTC_WEBRTC_PORT']}", "candidates": [f"{netz['ip']}:{p['GO2RTC_WEBRTC_PORT']}"]},
+        "webrtc": {"listen": f":{innen['GO2RTC_WEBRTC_PORT']}",
+                   "candidates": [f"127.0.0.1:{p['GO2RTC_WEBRTC_PORT']}" if NATIV else f"{netz['ip']}:{p['GO2RTC_WEBRTC_PORT']}"]},
         "streams": {"hermes-tv": None, **streams},
     }
     neue_env = {**ha_env, **mqtt_env, **renderer, **{k: str(v) for k, v in netz["ports"].items()}}
+    neue_env["OEFFENTLICHE_IP"] = netz["ip"]
+    neue_env["WEITERLEITUNG"] = "1" if netz["weiterleitung"] else "0"
     if NATIV:
         neue_env["UI_URL"] = f"http://127.0.0.1:{p['CONTROLLER_PORT']}/ui/"
         neue_env["STREAM_ZIEL"] = f"rtsp://127.0.0.1:{p['GO2RTC_RTSP_PORT']}/hermes-tv"
@@ -670,7 +688,7 @@ def server_konfigurieren() -> None:
     info(f"Kameras: {', '.join(k['titel'] for k in kameras) or 'keine'}")
     info(f"Fernseher zurück auf: {fernseher['rueckgabe']} nach {fernseher['anzeigezeit_min']} min")
     info(f"Werte auf dem Startbildschirm: {len(ha['werte'])}")
-    info(f"Stream für den Pi: rtsp://{netz['ip']}:{netz['ports']['GO2RTC_RTSP_PORT']}/hermes-tv")
+    info(f"Stream für den Pi: http://{netz['ip']}:{netz['ports']['CONTROLLER_PORT']}/stream.ts")
     info(f"MCP für Hermes:    http://{netz['ip']}:{netz['ports']['CONTROLLER_PORT']}/mcp")
     if not ja_nein("Dateien jetzt schreiben?", True):
         warnung("Nichts geschrieben.")
@@ -683,7 +701,7 @@ def server_konfigurieren() -> None:
     sichern_und_schreiben(WURZEL / ".env", env_text, 0o600)
 
     pi_env = {
-        "STREAM_URL": f"rtsp://{netz['ip']}:{netz['ports']['GO2RTC_RTSP_PORT']}/hermes-tv",
+        "STREAM_URL": f"http://{netz['ip']}:{netz['ports']['CONTROLLER_PORT']}/stream.ts",
         "MQTT_HOST": mqtt["host"],
         "MQTT_PORT": str(mqtt["port"]),
         "MQTT_BENUTZER": mqtt_env["MQTT_BENUTZER"],
@@ -718,8 +736,9 @@ def pi_konfigurieren(ausgabe: Path) -> None:
     env = lies_env(ausgabe)
     titel("Stream vom Server")
     stream = env.get("STREAM_URL", "")
-    server = frage("IP-Adresse der VM mit dem Dashboard", host_aus_url(stream.replace("rtsp", "http")) or "", pflicht=True)
-    port = int(zahl("RTSP-Port", int(urllib.parse.urlparse(stream).port or 8554) if stream else 8554, 1))
+    alt = urllib.parse.urlparse(stream.replace("rtsp://", "http://")) if stream else None
+    server = frage("IP-Adresse des Dashboards (bei TrueNAS-Weiterleitung: IP von TrueNAS)", (alt.hostname if alt else "") or "", pflicht=True)
+    port = int(zahl("Port des Dashboards", (alt.port if alt and stream.startswith("http") else None) or 6789, 1))
     gut("Server erreichbar") if tcp_offen(server, port) else warnung(f"{server}:{port} gerade nicht erreichbar")
 
     titel("MQTT")
@@ -738,7 +757,7 @@ def pi_konfigurieren(ausgabe: Path) -> None:
     cec_geraet = frage("CEC-Gerät", env.get("CEC_GERAET", geraete[0] if geraete else "/dev/cec0"))
 
     inhalt = (
-        f"STREAM_URL=rtsp://{server}:{port}/hermes-tv\n"
+        f"STREAM_URL=http://{server}:{port}/stream.ts\n"
         f"MQTT_HOST={host}\nMQTT_PORT={mport}\nMQTT_BENUTZER={benutzer}\nMQTT_PASSWORT={passwort}\n"
         f"MQTT_PRAEFIX={env.get('MQTT_PRAEFIX', 'hermes-tv')}\n"
         f"CEC_GERAET={cec_geraet}\nCEC_NAME=\"Hermes TV\"\nSTATUS_INTERVALL=30\n"
