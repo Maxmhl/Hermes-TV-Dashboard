@@ -75,6 +75,14 @@ class HAWert(BaseModel):
     attribut: str | None = None
     texte: dict[str, str] = Field(default_factory=dict, description="Zustände übersetzen, z. B. off: Geschlossen")
 
+    @field_validator("texte", mode="before")
+    @classmethod
+    def _yaml_bool_schluessel(cls, wert):
+        # YAML liest unquotiertes on/off als true/false – zurück in die Zustände von Home Assistant
+        if isinstance(wert, dict):
+            return {("on" if k is True else "off" if k is False else str(k)): str(v) for k, v in wert.items()}
+        return wert
+
 
 class HomeAssistant(BaseModel):
     url: str | None = None

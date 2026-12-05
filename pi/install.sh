@@ -21,11 +21,18 @@ echo "== Dateien kopieren"
 install -d /opt/hermes-tv /etc/hermes-tv
 install -m 755 player.sh /opt/hermes-tv/player.sh
 install -m 755 hermes-tv-agent.py /opt/hermes-tv/hermes-tv-agent.py
-if [ ! -f /etc/hermes-tv/agent.env ]; then
-    install -m 640 -g hermes-tv agent.example.env /etc/hermes-tv/agent.env
-    echo "   /etc/hermes-tv/agent.env angelegt – bitte STREAM_URL und MQTT anpassen!"
-fi
 install -m 644 hermes-tv-player.service hermes-tv-agent.service /etc/systemd/system/
+
+echo "== Konfiguration"
+if [ ! -f /etc/hermes-tv/agent.env ] || [ "${1:-}" = "--neu" ]; then
+    if [ -f ../konfigurator.py ]; then
+        python3 ../konfigurator.py --pi --ausgabe /etc/hermes-tv/agent.env
+    else
+        install -m 640 agent.example.env /etc/hermes-tv/agent.env
+        echo "   /etc/hermes-tv/agent.env angelegt – bitte STREAM_URL und MQTT anpassen!"
+    fi
+fi
+chgrp hermes-tv /etc/hermes-tv/agent.env && chmod 640 /etc/hermes-tv/agent.env
 
 echo "== HDMI fest auf 1080p stellen"
 CMDLINE=/boot/firmware/cmdline.txt

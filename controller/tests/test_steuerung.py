@@ -52,6 +52,11 @@ def test_finde_kameras_aliase_und_gruppen():
     assert unbekannt == ["Garage"]
 
 
+def test_yaml_on_off_schluessel_werden_texte():
+    c = Config.model_validate({"homeassistant": {"werte": [{"titel": "Tür", "entity": "binary_sensor.t", "texte": {True: "Offen", False: "Zu"}}]}})
+    assert c.homeassistant.werte[0].texte == {"on": "Offen", "off": "Zu"}
+
+
 def test_rueckgabe_wird_geprueft():
     with pytest.raises(ValueError):
         Config.model_validate({"fernseher": {"rueckgabe": "hdmi9"}})

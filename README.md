@@ -29,12 +29,12 @@ Voraussetzung: Docker mit Compose und das NVIDIA Container Toolkit auf dem Rechn
 ```bash
 git clone https://github.com/Maxmhl/Hermes-TV-Dashboard.git
 cd Hermes-TV-Dashboard
-cp .env.example .env
-cp config/hermes-tv.example.yaml config/hermes-tv.yaml
-cp config/go2rtc.example.yaml config/go2rtc.yaml
-# .env und beide YAML-Dateien anpassen (IPs, Kameras, Home-Assistant-Entities, MQTT)
-docker compose up -d --build
+python3 konfigurator.py
 ```
+
+Der Konfigurator führt im Terminal durch neun Schritte: Er prüft Docker, NVIDIA-Toolkit und GPU, holt die Kameras samt Streams aus Frigate, fragt Fernseher-Rückgabe und Ereignisse ab, testet MQTT und Home Assistant und schlägt passende Entities für den Startbildschirm vor. Am Ende schreibt er `.env`, `config/hermes-tv.yaml`, `config/go2rtc.yaml` und `pi/agent.env` und startet auf Wunsch `docker compose up -d --build`. Er lässt sich jederzeit erneut ausführen; vorhandene Dateien werden vorher als `.bak` gesichert. Er braucht nur Python 3 ohne Zusatzpakete.
+
+Von Hand geht es weiterhin mit den `.example`-Dateien (`.env.example`, `config/*.example.yaml`).
 
 Prüfen:
 
@@ -58,10 +58,11 @@ Raspberry Pi OS Lite (Bookworm, 32 Bit für den Zero W), per SSH erreichbar. CEC
 ```bash
 git clone https://github.com/Maxmhl/Hermes-TV-Dashboard.git
 cd Hermes-TV-Dashboard/pi
-sudo ./install.sh
-sudo nano /etc/hermes-tv/agent.env   # STREAM_URL und MQTT eintragen
+sudo ./install.sh      # fragt Server-IP, MQTT und CEC-Gerät ab
 sudo reboot
 ```
+
+Später ändern: `sudo python3 konfigurator.py --pi` im Repo-Ordner (oder `sudo ./install.sh --neu`).
 
 Danach laufen zwei Dienste: `hermes-tv-player` (mpv, spielt den Stream) und `hermes-tv-agent` (CEC-Befehle per MQTT). Logs: `journalctl -u hermes-tv-agent -f`.
 
