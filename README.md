@@ -19,10 +19,40 @@ Frigate ──MQTT (Ereignisse)─► tv-controller         └── go2rtc hol
 | `controller/` | Steuerdienst: REST, MCP (`/mcp`), WebSocket, MQTT, Home-Assistant-Abfrage | Server (Docker) |
 | `ui/` | Oberfläche: Startbildschirm, Kamera, Mehrfachansicht, Ereignis, God's Eye View, Kombi, Testbild | Chromium im Renderer |
 | `renderer/` | Xorg (NVIDIA, virtueller Bildschirm) oder Xvfb, Chromium-Kiosk, ffmpeg-Encoder | Server (Docker, GPU) |
+| `nativ/` | Installation ohne Docker (systemd-Dienste) | TrueNAS-Container |
 | `pi/` | mpv-Player, CEC-Agent über MQTT, Installationsskript | Raspberry Pi |
 | `config/` | Beispielkonfigurationen für Steuerdienst und go2rtc | Server |
 
-## Server einrichten
+## Installation im TrueNAS-Container (ohne Docker)
+
+Alles läuft direkt in einem Linux-Container unter TrueNAS als systemd-Dienste. Den NVIDIA-Treiber liefert TrueNAS; im Container werden nur die passenden Bibliotheken nachinstalliert.
+
+1. **TrueNAS:** Apps → Konfiguration → Einstellungen → „Install NVIDIA Drivers“ aktivieren. Danach muss `nvidia-smi` in der TrueNAS-Shell die V100 zeigen. Die GPU darf nicht für VMs isoliert sein.
+2. **Container anlegen:** unter Container (in 25.04: Instanzen) einen Container mit **Debian 12** anlegen, mit eigener IP im Heimnetz. Unter Geräte die NVIDIA-GPU hinzufügen und den Container starten.
+3. **Im Container:**
+
+   ```bash
+   apt update && apt install -y git
+   git clone https://github.com/Maxmhl/Hermes-TV-Dashboard.git
+   cd Hermes-TV-Dashboard
+   ./nativ/install.sh
+   ```
+
+   Das Skript installiert Chromium, Xvfb, ffmpeg, go2rtc und die Python-Umgebung nach `/opt/hermes-tv`, lädt die NVIDIA-Bibliotheken in genau der Version des TrueNAS-Treibers (ohne Kernelmodul), startet den Konfigurator und richtet drei Dienste ein: `hermes-tv-go2rtc`, `hermes-tv-controller`, `hermes-tv-renderer`.
+4. **Prüfen:**
+
+   ```bash
+   journalctl -u hermes-tv-renderer -f
+   curl -s http://127.0.0.1:8080/api/status | grep -o '"renderer":{[^}]*}'
+   ```
+
+   Steht beim Renderer „NVIDIA“ oder „Tesla V100“, rechnet die GPU. Steht dort „SwiftShader“, läuft WebGL in Software – das Dashboard funktioniert, God's Eye View wird aber langsam.
+
+Aktualisieren: `git pull && ./nativ/install.sh --update`. Neu konfigurieren: `python3 /opt/hermes-tv/konfigurator.py --nativ`.
+
+Der Renderer probiert der Reihe nach: Xorg direkt auf der GPU, Xvfb mit GPU über Vulkan, Xvfb in Software (`RENDER_MODUS` in `/opt/hermes-tv/.env` legt das fest). Kodiert wird mit NVENC, wenn die GPU erreichbar ist, sonst mit x264.
+
+## Alternative: mit Docker (VM)
 
 Voraussetzung: Docker mit Compose und das NVIDIA Container Toolkit auf dem Rechner mit den V100.
 
@@ -124,7 +154,7 @@ Nach `fernseher.anzeigezeit_min` oder auf „Hermes, fertig“ wechselt der Fern
 - [ ] Phase 5 – God's Eye View: wird als Seite eingebettet; Orte anfliegen und Kameras öffnen fehlt noch
 - [x] Phase 6 – Ereignis-Ansicht bei Frigate-Erkennungen (nur wenn der Fernseher an ist, außer `ereignis.einschalten: true`)
 
-Noch nicht auf der echten Hardware getestet: Xorg auf der V100 ohne Monitor, NVENC im Container, CEC-Umschaltung am Hisense. Das ist der erste Test.
+Getestet ohne GPU: Seite → Xvfb → ffmpeg (x264) → go2rtc liefert einen sauberen 1080p30-H.264-Stream. Noch nicht auf der echten Hardware getestet: GPU-Rendering und NVENC auf der V100 im TrueNAS-Container, CEC-Umschaltung am Hisense.
 
 ## Fehlersuche
 

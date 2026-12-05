@@ -8,6 +8,7 @@ COPY controller/hermes_tv controller/hermes_tv
 RUN pip install --no-cache-dir ./controller
 
 COPY ui /app/ui
+COPY konfigurator.py /app/konfigurator.py
 ENV HERMES_TV_UI=/app/ui \
     HERMES_TV_CONFIG=/config/hermes-tv.yaml
 

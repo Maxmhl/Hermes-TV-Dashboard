@@ -50,6 +50,7 @@ class Steuerung:
         self.ha_werte: list[dict[str, Any]] = []
         self.ereignisse: list[dict[str, Any]] = []
         self.sprache: dict[str, Any] = {"status": "bereit", "text": ""}
+        self.renderer: dict[str, Any] = {}
         self._timer: asyncio.Task | None = None
         self._lock = asyncio.Lock()
 
@@ -76,6 +77,7 @@ class Steuerung:
             "ereignisse": self.ereignisse,
             "sprache": self.sprache,
             "tv": self.tv.status,
+            "renderer": self.renderer,
             "name": self.cfg.allgemein.name,
             "ort_zuhause": self.cfg.allgemein.ort,
         }

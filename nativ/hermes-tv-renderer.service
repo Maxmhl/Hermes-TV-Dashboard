@@ -1,0 +1,15 @@
+[Unit]
+Description=Hermes TV – Renderer (X, Chromium, Encoder)
+After=hermes-tv-controller.service hermes-tv-go2rtc.service
+Wants=hermes-tv-controller.service hermes-tv-go2rtc.service
+
+[Service]
+EnvironmentFile=/opt/hermes-tv/.env
+Environment=XORG_VORLAGE=/opt/hermes-tv/renderer/xorg-nvidia.conf
+ExecStart=/opt/hermes-tv/renderer/entrypoint.sh
+Restart=always
+RestartSec=5
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

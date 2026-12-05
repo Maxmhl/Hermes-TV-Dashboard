@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
 from pathlib import Path
@@ -141,7 +142,15 @@ async def ws(websocket: WebSocket) -> None:
     await websocket.send_json(steuerung.schnappschuss())
     try:
         while True:
-            await websocket.receive_text()  # die Oberfläche sendet nur Pings
+            text = await websocket.receive_text()  # Pings und die Renderer-Meldung
+            if text.startswith("{"):
+                try:
+                    daten = json.loads(text)
+                except ValueError:
+                    continue
+                if daten.get("typ") == "renderer":
+                    steuerung.renderer = {"webgl": str(daten.get("webgl", ""))[:200]}
+                    log.info("Oberfläche meldet WebGL-Renderer: %s", steuerung.renderer["webgl"])
     except WebSocketDisconnect:
         pass
     finally:

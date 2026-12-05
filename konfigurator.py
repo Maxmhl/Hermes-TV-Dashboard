@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Hermes TV-Dashboard – Konfigurator für das Terminal.
 
-Server (VM):      python3 konfigurator.py
-Raspberry Pi:     sudo python3 konfigurator.py --pi
+Server mit Docker:          python3 konfigurator.py
+Container ohne Docker:      sudo python3 /opt/hermes-tv/konfigurator.py --nativ   (macht nativ/install.sh)
+Raspberry Pi:               sudo python3 konfigurator.py --pi
 
 Schreibt .env, config/hermes-tv.yaml und config/go2rtc.yaml (bzw. auf dem Pi /etc/hermes-tv/agent.env).
 Braucht nur die Python-Standardbibliothek.
@@ -26,6 +27,7 @@ import urllib.request
 from pathlib import Path
 
 WURZEL = Path(__file__).resolve().parent
+NATIV = False  # True: alles läuft direkt im Container (systemd), ohne Docker
 FARBE = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
 
 
@@ -279,7 +281,13 @@ def lies_alte_config() -> dict:
 
 def pruefe_voraussetzungen() -> list[dict]:
     titel("1/9 Voraussetzungen")
-    if shutil.which("docker"):
+    if NATIV:
+        for dienst in ("go2rtc", "chromium", "google-chrome-stable", "ffmpeg", "Xvfb"):
+            if shutil.which(dienst):
+                gut(f"{dienst} gefunden")
+        if not (shutil.which("chromium") or shutil.which("google-chrome-stable")):
+            fehler("Kein Chromium/Chrome – erst nativ/install.sh ausführen")
+    elif shutil.which("docker"):
         gut("Docker gefunden")
         r = subprocess.run(["docker", "compose", "version"], capture_output=True, text=True)
         gut("Docker Compose gefunden") if r.returncode == 0 else fehler("'docker compose' fehlt (Compose-Plugin installieren)")
@@ -304,7 +312,7 @@ def pruefe_voraussetzungen() -> list[dict]:
         for g in gpus:
             gut(f"GPU {g['index']}: {g['name']} ({g['speicher']})")
     if not gpus:
-        warnung("Keine NVIDIA-GPU sichtbar (nvidia-smi). Ist die V100 an die VM durchgereicht?")
+        warnung("Keine NVIDIA-GPU sichtbar (nvidia-smi). Ist die V100 an den Container bzw. die VM durchgereicht?")
     return gpus
 
 
@@ -319,7 +327,7 @@ def frage_allgemein(alt: dict) -> dict:
 
 def frage_netzwerk(env: dict) -> dict:
     titel("3/9 Server und Ports")
-    ip = frage("IP-Adresse dieser VM (der Pi holt hier den Stream ab)", eigene_ip(), pflicht=True)
+    ip = frage("IP-Adresse dieses Rechners bzw. Containers (der Pi holt hier den Stream ab)", eigene_ip(), pflicht=True)
     ports = {}
     for name, schluessel, standard in [
         ("go2rtc Web/API", "GO2RTC_API_PORT", 1984),
@@ -328,7 +336,9 @@ def frage_netzwerk(env: dict) -> dict:
         ("Steuerdienst (MCP, Oberfläche)", "CONTROLLER_PORT", 8080),
     ]:
         vorschlag = int(env.get(schluessel, standard))
-        if not port_frei(vorschlag):
+        if not port_frei(vorschlag) and str(vorschlag) == env.get(schluessel):
+            info(f"Port {vorschlag} ({name}) ist belegt – vermutlich vom laufenden Dashboard, bleibt so")
+        elif not port_frei(vorschlag):
             warnung(f"Port {vorschlag} ({name}) ist auf dieser VM schon belegt")
             frei = next((p for p in range(vorschlag + 1, vorschlag + 50) if port_frei(p)), vorschlag)
             vorschlag = frei
@@ -638,18 +648,23 @@ def server_konfigurieren() -> None:
         "fernseher": fernseher,
         "ereignis": ereignis,
         "mqtt": mqtt,
-        "go2rtc": {"url": "http://go2rtc:1984"},
+        "go2rtc": {"url": f"http://127.0.0.1:{netz['ports']['GO2RTC_API_PORT']}" if NATIV else "http://go2rtc:1984"},
         "frigate": {"url": frigate["url"]},
         "homeassistant": ha,
         "gev": gev,
     }
+    p = netz["ports"]
+    innen = p if NATIV else {"GO2RTC_API_PORT": 1984, "GO2RTC_RTSP_PORT": 8554, "GO2RTC_WEBRTC_PORT": 8555}
     go2rtc = {
-        "api": {"listen": ":1984", "origin": "*"},
-        "rtsp": {"listen": ":8554"},
-        "webrtc": {"listen": ":8555", "candidates": [f"{netz['ip']}:{netz['ports']['GO2RTC_WEBRTC_PORT']}"]},
+        "api": {"listen": f":{innen['GO2RTC_API_PORT']}", "origin": "*"},
+        "rtsp": {"listen": f":{innen['GO2RTC_RTSP_PORT']}"},
+        "webrtc": {"listen": f":{innen['GO2RTC_WEBRTC_PORT']}", "candidates": [f"{netz['ip']}:{p['GO2RTC_WEBRTC_PORT']}"]},
         "streams": {"hermes-tv": None, **streams},
     }
     neue_env = {**ha_env, **mqtt_env, **renderer, **{k: str(v) for k, v in netz["ports"].items()}}
+    if NATIV:
+        neue_env["UI_URL"] = f"http://127.0.0.1:{p['CONTROLLER_PORT']}/ui/"
+        neue_env["STREAM_ZIEL"] = f"rtsp://127.0.0.1:{p['GO2RTC_RTSP_PORT']}/hermes-tv"
 
     titel("Zusammenfassung")
     info(f"Kameras: {', '.join(k['titel'] for k in kameras) or 'keine'}")
@@ -681,6 +696,14 @@ def server_konfigurieren() -> None:
     sichern_und_schreiben(WURZEL / "pi" / "agent.env", "".join(f"{k}={v}\n" for k, v in pi_env.items()), 0o600)
     info("pi/agent.env ist für den Pi: dort 'sudo python3 konfigurator.py --pi' ausführen oder die Datei nach /etc/hermes-tv/agent.env kopieren.")
 
+    if NATIV:
+        if os.environ.get("HERMES_TV_INSTALL"):
+            return  # install.sh startet die Dienste selbst
+        if shutil.which("systemctl") and ja_nein("Dienste jetzt neu starten?", True):
+            r = subprocess.run(["systemctl", "restart", "hermes-tv-go2rtc", "hermes-tv-controller", "hermes-tv-renderer"])
+            gut("Dienste neu gestartet") if r.returncode == 0 else fehler("Neustart fehlgeschlagen – erst nativ/install.sh ausführen")
+            info(f"Vorschau im Browser: http://{netz['ip']}:{p['CONTROLLER_PORT']}/ui/")
+        return
     if shutil.which("docker") and ja_nein("Dashboard jetzt bauen und starten (docker compose up -d --build)?", True):
         subprocess.run(["docker", "compose", "up", "-d", "--build"], cwd=WURZEL)
         info("Logs ansehen: docker compose logs -f tv-renderer")
@@ -733,8 +756,11 @@ def pi_konfigurieren(ausgabe: Path) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description="Konfigurator für das Hermes TV-Dashboard")
     p.add_argument("--pi", action="store_true", help="Raspberry Pi einrichten statt des Servers")
+    p.add_argument("--nativ", action="store_true", help="Installation ohne Docker (Container mit systemd, nativ/install.sh)")
     p.add_argument("--ausgabe", default="/etc/hermes-tv/agent.env", help="Zieldatei für --pi")
     args = p.parse_args()
+    global NATIV
+    NATIV = args.nativ
     try:
         if args.pi:
             pi_konfigurieren(Path(args.ausgabe))

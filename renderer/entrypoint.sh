@@ -7,6 +7,10 @@ HOEHE="${HOEHE:-1080}"
 RENDER_MODUS="${RENDER_MODUS:-auto}"     # auto | nvidia | xvfb
 UI_URL="${UI_URL:-http://tv-controller:8080/ui/}"
 GPU_INDEX="${GPU_INDEX:-0}"
+HIER="$(cd "$(dirname "$0")" && pwd)"
+XORG_VORLAGE="${XORG_VORLAGE:-/etc/hermes-tv/xorg-nvidia.conf}"
+[ -f "$XORG_VORLAGE" ] || XORG_VORLAGE="$HIER/xorg-nvidia.conf"
+BROWSER="${CHROMIUM_BIN:-$(command -v chromium || command -v chromium-browser || command -v google-chrome-stable || command -v google-chrome)}"
 export DISPLAY=:0
 
 log() { echo "[renderer] $*"; }
@@ -22,7 +26,11 @@ busid_aus_nvidia_smi() {
 
 warte_auf_x() {
     for _ in $(seq 1 50); do
-        xdpyinfo >/dev/null 2>&1 && return 0
+        if command -v xdpyinfo >/dev/null; then
+            xdpyinfo >/dev/null 2>&1 && return 0
+        elif [ -S /tmp/.X11-unix/X0 ]; then
+            sleep 0.5; return 0
+        fi
         sleep 0.2
     done
     return 1
@@ -32,7 +40,7 @@ starte_nvidia() {
     local busid
     busid="$(busid_aus_nvidia_smi)" || { log "nvidia-smi findet keine GPU"; return 1; }
     sed -e "s/@BUSID@/$busid/" -e "s/@BREITE@/$BREITE/" -e "s/@HOEHE@/$HOEHE/" \
-        /etc/hermes-tv/xorg-nvidia.conf > /tmp/xorg.conf
+        "$XORG_VORLAGE" > /tmp/xorg.conf
     log "Starte Xorg auf GPU $GPU_INDEX ($busid)"
     Xorg :0 -config /tmp/xorg.conf -noreset -nolisten tcp -novtswitch -sharevts -keeptty \
         -logfile /tmp/Xorg.0.log >/dev/null 2>&1 &
@@ -50,25 +58,52 @@ starte_xvfb() {
     log "Starte Xvfb (ohne GPU, WebGL läuft in Software)"
     Xvfb :0 -screen 0 "${BREITE}x${HOEHE}x24" -nolisten tcp >/dev/null 2>&1 &
     warte_auf_x || { log "Xvfb startet nicht"; exit 1; }
-    GPU_FLAGS=()
+    # Neuere Chromium-Versionen schalten WebGL ohne GPU ab; God's Eye View braucht es aber.
+    GPU_FLAGS=(--use-angle=swiftshader --enable-unsafe-swiftshader)
 }
+
+starte_xvfb_gpu() {
+    # Für Systeme ohne NVIDIA-X-Treiber (z. B. TrueNAS-Apps): Xvfb zeigt das Fenster,
+    # Chromium rechnet WebGL über Vulkan auf der GPU. Die Oberfläche meldet dem Steuerdienst,
+    # welche GPU WebGL wirklich benutzt (GET /api/status → renderer).
+    nvidia-smi >/dev/null 2>&1 || { log "nvidia-smi findet keine GPU"; return 1; }
+    ls /usr/share/vulkan/icd.d/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.json >/dev/null 2>&1 \
+        || log "Hinweis: kein nvidia_icd.json gefunden – NVIDIA_DRIVER_CAPABILITIES muss 'graphics' enthalten"
+    log "Starte Xvfb mit GPU-Beschleunigung über Vulkan"
+    Xvfb :0 -screen 0 "${BREITE}x${HOEHE}x24" -nolisten tcp >/dev/null 2>&1 &
+    warte_auf_x || { log "Xvfb startet nicht"; exit 1; }
+    GPU_FLAGS=(--ignore-gpu-blocklist --use-angle=vulkan --enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan
+               --disable-vulkan-surface --enable-gpu-rasterization)
+}
+
+[ -n "$BROWSER" ] || { log "Kein Chromium/Chrome gefunden"; exit 1; }
+# Reste eines früheren Laufs (nach einem Neustart des Dienstes)
+pkill -x Xorg 2>/dev/null; pkill -x Xvfb 2>/dev/null; rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
 
 GPU_FLAGS=()
 case "$RENDER_MODUS" in
-    nvidia) starte_nvidia || exit 1 ;;
-    xvfb)   starte_xvfb ;;
-    *)      starte_nvidia || starte_xvfb ;;
+    nvidia)   starte_nvidia || exit 1 ;;
+    xvfb-gpu) starte_xvfb_gpu || exit 1 ;;
+    xvfb)     starte_xvfb ;;
+    *)        starte_nvidia || starte_xvfb_gpu || starte_xvfb ;;
 esac
 
 # Chromium hört nur auf 127.0.0.1; socat reicht den DevTools-Port für den Steuerdienst durch (Phase 5).
-socat TCP-LISTEN:9223,fork,reuseaddr TCP:127.0.0.1:9222 &
+if command -v socat >/dev/null; then
+    socat TCP-LISTEN:9223,fork,reuseaddr TCP:127.0.0.1:9222 &
+fi
 
 chromium_schleife() {
     while true; do
         rm -rf /tmp/chromium/Singleton*
-        chromium \
+        # Übersetzen-Angebot und Absturz-Hinweise abschalten
+        mkdir -p /tmp/chromium/Default
+        echo '{"translate":{"enabled":false},"intl":{"accept_languages":"de-DE,de"},"profile":{"exit_type":"Normal","exited_cleanly":true}}' \
+            > /tmp/chromium/Default/Preferences
+        "$BROWSER" \
             --kiosk --no-first-run --noerrdialogs --disable-infobars \
-            --disable-session-crashed-bubble --disable-features=Translate,MediaRouter \
+            --disable-session-crashed-bubble --disable-features=Translate,TranslateUI,MediaRouter \
+            --lang=de-DE --accept-lang=de-DE,de --disable-translate \
             --autoplay-policy=no-user-gesture-required \
             --window-position=0,0 --window-size="${BREITE},${HOEHE}" --force-device-scale-factor=1 \
             --user-data-dir=/tmp/chromium --no-sandbox --disable-dev-shm-usage --hide-scrollbars \
@@ -82,7 +117,7 @@ chromium_schleife() {
 
 chromium_schleife &
 sleep 3
-/usr/local/bin/stream.sh &
+"$HIER/stream.sh" &
 
 wait -n
 log "Ein Teilprozess ist beendet, Container wird neu gestartet"

@@ -247,6 +247,18 @@ function testTakt() {
   requestAnimationFrame(testTakt);
 }
 
+// Welche GPU rechnet WebGL? (SwiftShader/llvmpipe = Software, sonst die echte GPU)
+function webglRenderer() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
+    if (!gl) return 'kein WebGL';
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  } catch (e) {
+    return `Fehler: ${e}`;
+  }
+}
+
 // --- Verbindung zum Steuerdienst ----------------------------------------------------------
 
 function verbinden() {
@@ -254,6 +266,7 @@ function verbinden() {
   let ping;
   ws.onopen = () => {
     verbunden = true;
+    ws.send(JSON.stringify({ typ: 'renderer', webgl: webglRenderer() }));
     $('verbindung').hidden = true;
     ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 20000);
   };

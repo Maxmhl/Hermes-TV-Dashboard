@@ -8,7 +8,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update && apt-get install -y --no-install-recommends \
         chromium \
         xserver-xorg-core xserver-xorg-legacy xvfb x11-utils \
-        ffmpeg socat procps ca-certificates curl \
+        ffmpeg socat procps ca-certificates curl libvulkan1 \
         fonts-dejavu-core fonts-noto-core \
     && rm -rf /var/lib/apt/lists/*
 
