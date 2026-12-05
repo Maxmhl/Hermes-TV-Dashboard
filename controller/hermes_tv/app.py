@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import re
 import logging
 import os
 from pathlib import Path
@@ -12,12 +13,13 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import __version__, homeassistant
 from .config import lade_config
+from .frigate import FrigateClient
 from .mcp_werkzeuge import baue_mcp
 from .mqtt_bruecke import MQTTBruecke
 from .steuerung import Steuerung
@@ -47,6 +49,7 @@ cfg = lade_config()
 bruecke = MQTTBruecke(cfg.mqtt)
 verbindungen = Verbindungen()
 steuerung = Steuerung(cfg, bruecke, verbindungen.senden)
+frigate = FrigateClient(cfg.frigate)
 mcp = baue_mcp(lambda: steuerung)
 mcp_app = mcp.streamable_http_app()
 
@@ -61,6 +64,7 @@ async def lebensdauer(app: FastAPI):
         yield
     ha.cancel()
     bruecke.stoppen()
+    await frigate.schliessen()
 
 
 app = FastAPI(title="Hermes TV-Dashboard", version=__version__, lifespan=lebensdauer)
@@ -128,9 +132,23 @@ async def sprache(anfrage: SprachAnfrage) -> dict[str, Any]:
 async def ui_config() -> dict[str, Any]:
     return {
         "go2rtc": cfg.go2rtc.url.rstrip("/"),
-        "frigate": (cfg.frigate.url or "").rstrip("/") or None,
+        "frigate": frigate.aktiv,
         "rueckgabe": cfg.fernseher.rueckgabe,
     }
+
+
+@app.get("/api/frigate/vorschau/{ereignis_id}")
+async def frigate_vorschau(ereignis_id: str) -> Response:
+    """Vorschaubild eines Frigate-Ereignisses; der Steuerdienst meldet sich dafür bei Frigate an."""
+    if not frigate.aktiv or not re.fullmatch(r"[A-Za-z0-9._-]+", ereignis_id):
+        raise HTTPException(404)
+    try:
+        r = await frigate.holen(f"/api/events/{ereignis_id}/thumbnail.jpg")
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"Frigate nicht erreichbar: {e}") from e
+    if r.status_code != 200:
+        raise HTTPException(r.status_code)
+    return Response(r.content, media_type=r.headers.get("content-type", "image/jpeg"), headers={"Cache-Control": "max-age=3600"})
 
 
 # --- Stream für den Pi über denselben Port ------------------------------------------

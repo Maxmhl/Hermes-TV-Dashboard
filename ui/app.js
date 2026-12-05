@@ -19,7 +19,7 @@ const OBJEKTE = { person: 'Person', car: 'Auto', dog: 'Hund', cat: 'Katze', bicy
 const SPRACHE = { bereit: 'BEREIT', hoert_zu: 'HÖRT ZU', denkt: 'DENKT NACH', spricht: 'SPRICHT' };
 const RUECKGABE = { hdmi1: 'HDMI 1', hdmi2: 'HDMI 2', hdmi3: 'HDMI 3', hdmi4: 'HDMI 4', tv: 'Fernsehen' };
 
-let uiConfig = { go2rtc: 'http://go2rtc:1984', frigate: null, rueckgabe: 'hdmi1' };
+let uiConfig = { go2rtc: 'http://go2rtc:1984', frigate: false, rueckgabe: 'hdmi1' };
 let zustand = null;
 let verbunden = false;
 let letzteAnsicht = null;
@@ -130,7 +130,7 @@ function zeichneStart() {
   for (const e of zustand.ereignisse || []) {
     const box = element('div', 'ereignis');
     const bild = element('div', 'bild');
-    if (uiConfig.frigate && e.id) bild.style.backgroundImage = `url("${uiConfig.frigate}/api/events/${encodeURIComponent(e.id)}/thumbnail.jpg")`;
+    if (uiConfig.frigate && e.id) bild.style.backgroundImage = `url("/api/frigate/vorschau/${encodeURIComponent(e.id)}")`;
     const zeit = e.zeit ? uhrzeit(new Date(e.zeit * 1000)) : '--:--';
     const text = element('div', 'text');
     text.append(document.createTextNode(e.titel), element('br'), document.createTextNode(`${OBJEKTE[e.objekt] || e.objekt || ''} · ${zeit}`));

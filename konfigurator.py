@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import time
@@ -144,9 +145,25 @@ def liste(text: str, standard: list[str] | None = None) -> list[str]:
 # --- Netzwerk ------------------------------------------------------------------------------
 
 
-def http_json(url: str, token: str | None = None, timeout: float = 5):
-    anfrage = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"} if token else {})
-    with urllib.request.urlopen(anfrage, timeout=timeout) as antwort:
+SSL_OHNE_PRUEFUNG = ssl._create_unverified_context()  # Frigate & Co. nutzen selbst signierte Zertifikate
+
+
+def http_anfrage(url: str, token: str | None = None, cookie: str | None = None, daten=None, timeout: float = 5):
+    kopf = {}
+    if token:
+        kopf["Authorization"] = f"Bearer {token}"
+    if cookie:
+        kopf["Cookie"] = cookie
+    inhalt = None
+    if daten is not None:
+        inhalt = json.dumps(daten).encode()
+        kopf["Content-Type"] = "application/json"
+    anfrage = urllib.request.Request(url, data=inhalt, headers=kopf)
+    return urllib.request.urlopen(anfrage, timeout=timeout, context=SSL_OHNE_PRUEFUNG if url.startswith("https") else None)
+
+
+def http_json(url: str, token: str | None = None, timeout: float = 5, cookie: str | None = None):
+    with http_anfrage(url, token=token, cookie=cookie, timeout=timeout) as antwort:
         return json.loads(antwort.read().decode("utf-8"))
 
 
@@ -361,14 +378,48 @@ def frage_netzwerk(env: dict) -> dict:
     return {"ip": ip, "ports": ports, "weiterleitung": weiterleitung}
 
 
-def frigate_holen(url: str) -> dict | None:
-    try:
-        version = urllib.request.urlopen(f"{url}/api/version", timeout=5).read().decode().strip()
-        gut(f"Frigate erreichbar (Version {version})")
-        return http_json(f"{url}/api/config")
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        fehler(f"Frigate nicht erreichbar: {e}")
-        return None
+def frigate_holen(url: str, env: dict) -> tuple[dict | None, str, dict]:
+    """Liest die Frigate-Konfiguration. Wechselt selbst auf HTTPS und fragt bei Bedarf nach dem Login.
+
+    Gibt (Konfiguration oder None, endgültige URL, Zugangsdaten) zurück.
+    """
+    zugang = {"FRIGATE_BENUTZER": env.get("FRIGATE_BENUTZER", ""), "FRIGATE_PASSWORT": env.get("FRIGATE_PASSWORT", "")}
+    cookie = None
+    for _ in range(5):
+        try:
+            with http_anfrage(f"{url}/api/version", cookie=cookie) as r:
+                version = r.read().decode().strip()
+            gut(f"Frigate erreichbar (Version {version})")
+            return http_json(f"{url}/api/config", cookie=cookie), url, zugang
+        except urllib.error.HTTPError as e:
+            text = e.read().decode(errors="ignore") if hasattr(e, "read") else ""
+            if e.code == 400 and "HTTPS" in text and url.startswith("http://"):
+                url = "https://" + url[len("http://"):]
+                info(f"Der Port spricht HTTPS – versuche {url}")
+                continue
+            if e.code in (401, 403):
+                info("Dieser Frigate-Port verlangt eine Anmeldung (Port mit Login, intern 8971).")
+                zugang["FRIGATE_BENUTZER"] = frage("  Frigate-Benutzer", zugang["FRIGATE_BENUTZER"] or "admin", pflicht=True)
+                zugang["FRIGATE_PASSWORT"] = geheim("  Frigate-Passwort", zugang["FRIGATE_PASSWORT"] or None)
+                try:
+                    with http_anfrage(f"{url}/api/login", daten={"user": zugang["FRIGATE_BENUTZER"], "password": zugang["FRIGATE_PASSWORT"]}) as r:
+                        cookies = r.headers.get_all("Set-Cookie") or []
+                    cookie = next((c.split(";")[0] for c in cookies if c.startswith("frigate_token=")), None)
+                    if not cookie:
+                        fehler("Anmeldung ohne Token-Antwort – ist das wirklich Frigate?")
+                        return None, url, zugang
+                    gut("Bei Frigate angemeldet")
+                    continue
+                except urllib.error.HTTPError as e2:
+                    fehler(f"Anmeldung abgelehnt (HTTP {e2.code}) – Benutzer oder Passwort falsch")
+                    zugang["FRIGATE_PASSWORT"] = ""
+                    continue
+            fehler(f"Frigate antwortet mit HTTP {e.code}")
+            return None, url, zugang
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            fehler(f"Frigate nicht erreichbar: {e}")
+            return None, url, zugang
+    return None, url, zugang
 
 
 def schoener_titel(name: str) -> str:
@@ -378,13 +429,16 @@ def schoener_titel(name: str) -> str:
     return t[:1].upper() + t[1:]
 
 
-def frage_kameras(alt: dict) -> tuple[dict, list[dict], dict[str, str], dict]:
+def frage_kameras(alt: dict, env: dict) -> tuple[dict, list[dict], dict[str, str], dict]:
     titel("4/9 Frigate und Kameras")
-    frigate_url = url_normal(frage("Adresse von Frigate (IP oder URL)", (alt.get("frigate") or {}).get("url") or ""), 5000)
-    frigate_cfg = frigate_holen(frigate_url) if frigate_url else None
+    info("Bei der TrueNAS-App: IP von TrueNAS und der Web-Port der App (z. B. 192.168.178.99:30193).")
+    frigate_url = url_normal(frage("Adresse von Frigate (IP:Port oder URL)", (alt.get("frigate") or {}).get("url") or ""), 5000)
+    frigate_cfg, zugang = None, {"FRIGATE_BENUTZER": "", "FRIGATE_PASSWORT": ""}
+    if frigate_url:
+        frigate_cfg, frigate_url, zugang = frigate_holen(frigate_url, env)
     while frigate_url and frigate_cfg is None and ja_nein("Andere Adresse versuchen?", True):
         frigate_url = url_normal(frage("Adresse von Frigate", frigate_url), 5000)
-        frigate_cfg = frigate_holen(frigate_url)
+        frigate_cfg, frigate_url, zugang = frigate_holen(frigate_url, env)
 
     kameras: list[dict] = []
     streams: dict[str, str] = {}
@@ -444,7 +498,7 @@ def frage_kameras(alt: dict) -> tuple[dict, list[dict], dict[str, str], dict]:
             }
     if not kameras:
         warnung("Keine Kameras eingetragen – das Dashboard zeigt dann nur Startbildschirm und God's Eye View.")
-    return {"url": frigate_url or None, "cfg": frigate_cfg}, kameras, streams, gruppen
+    return {"url": frigate_url or None, "cfg": frigate_cfg, "zugang": zugang}, kameras, streams, gruppen
 
 
 def _streams_fuer(name: str, f_streams: dict, kamera_cfg: dict, host: str, port: int) -> tuple[str, str]:
@@ -649,7 +703,7 @@ def server_konfigurieren() -> None:
     gpus = pruefe_voraussetzungen()
     allgemein = frage_allgemein(alt)
     netz = frage_netzwerk(env)
-    frigate, kameras, streams, gruppen = frage_kameras(alt)
+    frigate, kameras, streams, gruppen = frage_kameras(alt, env)
     fernseher, ereignis = frage_fernseher(alt, kameras)
     mqtt, mqtt_env = frage_mqtt(alt, env, frigate["cfg"])
     ha, ha_env = frage_homeassistant(alt, env, allgemein["ort"])
@@ -664,7 +718,7 @@ def server_konfigurieren() -> None:
         "ereignis": ereignis,
         "mqtt": mqtt,
         "go2rtc": {"url": f"http://127.0.0.1:{netz['ports']['GO2RTC_API_PORT']}" if NATIV else "http://go2rtc:1984"},
-        "frigate": {"url": frigate["url"]},
+        "frigate": {"url": frigate["url"], "benutzer": "${FRIGATE_BENUTZER}", "passwort": "${FRIGATE_PASSWORT}"},
         "homeassistant": ha,
         "gev": gev,
     }
@@ -677,7 +731,7 @@ def server_konfigurieren() -> None:
                    "candidates": [f"127.0.0.1:{p['GO2RTC_WEBRTC_PORT']}" if NATIV else f"{netz['ip']}:{p['GO2RTC_WEBRTC_PORT']}"]},
         "streams": {"hermes-tv": None, **streams},
     }
-    neue_env = {**ha_env, **mqtt_env, **renderer, **{k: str(v) for k, v in netz["ports"].items()}}
+    neue_env = {**ha_env, **mqtt_env, **frigate["zugang"], **renderer, **{k: str(v) for k, v in netz["ports"].items()}}
     neue_env["OEFFENTLICHE_IP"] = netz["ip"]
     neue_env["WEITERLEITUNG"] = "1" if netz["weiterleitung"] else "0"
     if NATIV:

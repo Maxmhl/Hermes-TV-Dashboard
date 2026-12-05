@@ -64,7 +64,10 @@ class Go2rtc(BaseModel):
 
 
 class Frigate(BaseModel):
-    url: str | None = Field(default=None, description="Frigate-Adresse für Vorschaubilder, z. B. http://truenas:5000")
+    url: str | None = Field(default=None, description="Frigate-Adresse, z. B. https://truenas:30193 oder http://truenas:5000")
+    benutzer: str | None = Field(default=None, description="Frigate-Benutzer, wenn der Port eine Anmeldung verlangt")
+    passwort: str | None = None
+    tls_pruefen: bool = Field(default=False, description="Zertifikat prüfen (Frigate nutzt meist ein selbst signiertes)")
 
 
 class HAWert(BaseModel):

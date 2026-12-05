@@ -48,6 +48,8 @@ Alles läuft direkt in einem Linux-Container unter TrueNAS als systemd-Dienste. 
 
    Steht beim Renderer „NVIDIA“ oder „Tesla V100“, rechnet die GPU. Steht dort „SwiftShader“, läuft WebGL in Software – das Dashboard funktioniert, God's Eye View wird aber langsam.
 
+**Frigate als TrueNAS-App:** Im Konfigurator die IP von TrueNAS und den Web-Port der App angeben (z. B. `192.168.178.99:30193`). Ist das der Port mit Anmeldung (HTTPS), wechselt der Konfigurator selbst auf HTTPS und fragt nach einem Frigate-Benutzer. Die Zugangsdaten landen in `/opt/hermes-tv/.env`; der Steuerdienst meldet sich damit an und liefert die Vorschaubilder der Ereignisse aus.
+
 Von außen: Oberfläche `http://<TrueNAS-IP>:6789/ui/`, MCP für Hermes `http://<TrueNAS-IP>:6789/mcp`, Stream für den Pi `http://<TrueNAS-IP>:6789/stream.ts`.
 
 Aktualisieren: `git pull && ./nativ/install.sh --update`. Neu konfigurieren: `python3 /opt/hermes-tv/konfigurator.py --nativ`.
