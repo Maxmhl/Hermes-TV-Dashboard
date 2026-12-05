@@ -1,0 +1,147 @@
+:root {
+  --grund: #04080E;
+  --flaeche: rgba(8, 22, 36, 0.6);
+  --video: #0B141D;
+  --akzent: #3FE0FF;
+  --akzent-linie: rgba(63, 224, 255, 0.22);
+  --akzent-zart: rgba(63, 224, 255, 0.12);
+  --text: #E6F4FA;
+  --text-leise: #9DB8CC;
+  --text-dunkel: #4E6A80;
+  --warnung: #FFB547;
+  --warnung-text: #FFC977;
+  --alarm: #FF6B6B;
+  --gut: #4BE3A4;
+  --display: Rajdhani, "DejaVu Sans", sans-serif;
+  --mono: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+  --text-schrift: Inter, "DejaVu Sans", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: var(--grund); cursor: none; }
+body { font-family: var(--text-schrift); color: var(--text); }
+
+#buehne { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+
+.ansicht {
+  position: absolute; inset: 0; padding: 48px;
+  display: flex; flex-direction: column; gap: 40px;
+  background-color: var(--grund);
+  background-image:
+    linear-gradient(rgba(63, 224, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(63, 224, 255, 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+  opacity: 0; visibility: hidden; transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+}
+.ansicht.aktiv { opacity: 1; visibility: visible; transition: opacity 0.4s ease; }
+
+/* Kopfzeile */
+.kopf { height: 72px; flex: none; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--akzent-linie); padding-bottom: 8px; }
+.kopf-links, .kopf-rechts { display: flex; align-items: center; gap: 28px; }
+.kopf-rechts { gap: 40px; font-family: var(--mono); font-size: 26px; color: var(--text-leise); }
+.hell { color: var(--text); }
+.logo { font-family: var(--display); font-weight: 700; font-size: 44px; letter-spacing: 10px; color: var(--akzent); }
+.online { display: flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 22px; letter-spacing: 3px; color: var(--text-leise); }
+.kopf-titel { font-family: var(--display); font-weight: 600; font-size: 30px; letter-spacing: 5px; }
+.uhr-kopf { font-family: var(--display); font-weight: 600; font-size: 44px; letter-spacing: 3px; }
+.trenner { width: 1px; height: 32px; background: rgba(63, 224, 255, 0.3); flex: none; }
+.trenner.hoch { height: 56px; }
+
+.punkt { width: 12px; height: 12px; border-radius: 50%; background: var(--akzent); box-shadow: 0 0 12px var(--akzent); flex: none; }
+.punkt.gruen { width: 10px; height: 10px; background: var(--gut); box-shadow: none; }
+.punkt.rot { width: 10px; height: 10px; background: var(--alarm); box-shadow: none; }
+.punkt.aus { background: var(--alarm); box-shadow: 0 0 12px var(--alarm); }
+
+/* Startbildschirm */
+.start-haupt { flex: 1; min-height: 0; display: flex; gap: 48px; }
+.panel { width: 460px; flex: none; padding: 32px; border: 1px solid var(--akzent-linie); background: var(--flaeche); border-radius: 4px; display: flex; flex-direction: column; gap: 24px; }
+.panel h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 28px; letter-spacing: 4px; white-space: nowrap; color: var(--akzent); }
+.werte { display: flex; flex-direction: column; }
+.wert { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--akzent-zart); font-size: 26px; }
+.wert:last-child { border-bottom: 0; }
+.wert .titel { color: var(--text-leise); }
+.wert .inhalt { font-family: var(--mono); text-align: right; }
+.unterkopf { font-family: var(--display); font-weight: 600; font-size: 24px; letter-spacing: 4px; color: var(--text-leise); margin-top: auto; }
+.ereignis-liste { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.ereignis { display: flex; flex-direction: column; gap: 8px; }
+.ereignis .bild { height: 80px; border: 1px solid rgba(63, 224, 255, 0.3); background: var(--video) center / cover no-repeat; }
+.ereignis .text { font-size: 20px; color: var(--text-leise); line-height: 1.3; }
+.leer { grid-column: 1 / -1; font-size: 22px; color: var(--text-dunkel); }
+
+.ring-bereich { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; }
+.ring { position: absolute; }
+.ring circle { fill: none; stroke: var(--akzent); }
+.ring line { stroke: var(--akzent); stroke-width: 2; }
+.ring .r-duenn { stroke-opacity: 0.18; stroke-width: 1; }
+.ring .r-ticks { stroke-opacity: 0.55; stroke-width: 2; stroke-dasharray: 2 12; }
+.ring .r-bogen { stroke-width: 6; stroke-dasharray: 380 60 120 60 300 690; stroke-linecap: round; }
+.ring .r-dreh { transform-origin: 310px 310px; animation: drehen 90s linear infinite; }
+.ring .r-innen { stroke-opacity: 0.3; stroke-width: 1; }
+.ring .r-kern { fill: rgba(63, 224, 255, 0.04); stroke-opacity: 0.2; stroke-width: 1; }
+@keyframes drehen { to { transform: rotate(360deg); } }
+.ring-text { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.uhr { font-family: var(--display); font-weight: 600; font-size: 150px; line-height: 1; letter-spacing: 4px; }
+.gruss { font-family: var(--display); font-weight: 500; font-size: 40px; letter-spacing: 2px; }
+.systemzeile { display: flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 22px; letter-spacing: 2px; color: var(--text-leise); }
+
+.sprachleiste { height: 120px; flex: none; padding: 0 40px; border: 1px solid var(--akzent-linie); background: var(--flaeche); border-radius: 4px; display: flex; align-items: center; gap: 40px; }
+.welle rect { fill: var(--akzent); }
+.sprachstatus { width: 190px; flex: none; font-family: var(--display); font-weight: 700; font-size: 30px; letter-spacing: 5px; color: var(--akzent); }
+.sprachtext { font-size: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Video */
+.video-flaeche { position: absolute; inset: 0; background: var(--video); }
+.video-flaeche hermes-video, .kachel hermes-video { position: absolute; inset: 0; display: block; }
+hermes-video video { width: 100% !important; height: 100% !important; object-fit: contain; background: var(--video); }
+hermes-video video::-webkit-media-controls { display: none !important; }
+.kachel hermes-video video { object-fit: cover; }
+
+/* Kamera Vollbild */
+.vollbild { padding: 0; background-image: none; background-color: var(--video); }
+.ecke { position: absolute; width: 72px; height: 72px; border: 0 solid var(--akzent); }
+.ecke.ol { left: 48px; top: 48px; border-left-width: 4px; border-top-width: 4px; }
+.ecke.or { right: 48px; top: 48px; border-right-width: 4px; border-top-width: 4px; }
+.ecke.ul { left: 48px; bottom: 48px; border-left-width: 4px; border-bottom-width: 4px; }
+.ecke.ur { right: 48px; bottom: 48px; border-right-width: 4px; border-bottom-width: 4px; }
+.overlay { position: absolute; padding: 18px 28px; background: rgba(4, 8, 14, 0.72); display: flex; gap: 16px; }
+.ol-box { left: 88px; top: 80px; flex-direction: column; gap: 10px; border-left: 2px solid var(--akzent); }
+.or-box { right: 88px; top: 80px; flex-direction: column; align-items: flex-end; gap: 6px; border-right: 2px solid var(--akzent); }
+.ul-box { left: 88px; bottom: 80px; align-items: center; border-left: 2px solid var(--akzent); }
+.ul-box .unterkopf { margin: 0; }
+.ur-box { right: 88px; bottom: 80px; align-items: center; gap: 24px; font-size: 26px; border-right: 2px solid var(--akzent); }
+.zeile { display: flex; align-items: center; gap: 16px; }
+.live { display: flex; align-items: center; gap: 10px; padding: 4px 12px; border: 1px solid var(--alarm); font-family: var(--mono); font-size: 22px; letter-spacing: 2px; color: #FF8A8A; }
+.kamera-titel { font-family: var(--display); font-weight: 700; font-size: 48px; letter-spacing: 8px; text-transform: uppercase; }
+.klein { font-family: var(--mono); font-size: 22px; color: var(--text-leise); }
+.uhr-klein { font-family: var(--display); font-weight: 600; font-size: 56px; line-height: 1; letter-spacing: 3px; }
+.chip { padding: 6px 16px; border: 1px solid var(--warnung); font-family: var(--mono); font-size: 24px; color: var(--warnung-text); }
+.ereignis-modus .ecke { border-color: var(--alarm); }
+.ereignis-modus .ol-box, .ereignis-modus .ul-box { border-left-color: var(--alarm); }
+.ereignis-modus .or-box, .ereignis-modus .ur-box { border-right-color: var(--alarm); }
+
+/* Mehrfachansicht */
+.ansicht#ansicht-mehrfach { gap: 32px; }
+.raster { flex: 1; min-height: 0; display: grid; gap: 24px; }
+.kachel { position: relative; overflow: hidden; border: 1px solid rgba(63, 224, 255, 0.35); background: var(--video); }
+.kachel.ereignis-aktiv { border: 3px solid var(--warnung); }
+.kachel-titel { position: absolute; left: 20px; top: 20px; z-index: 2; display: flex; align-items: center; gap: 14px; padding: 10px 18px; background: rgba(4, 8, 14, 0.78); font-family: var(--display); font-weight: 700; font-size: 30px; letter-spacing: 5px; text-transform: uppercase; }
+.kachel-hinweis { position: absolute; right: 20px; top: 20px; z-index: 2; padding: 8px 16px; border: 1px solid var(--warnung); background: rgba(4, 8, 14, 0.78); font-family: var(--mono); font-size: 22px; color: var(--warnung-text); }
+
+/* God's Eye View */
+.ansicht#ansicht-gev { gap: 32px; }
+.gev-haupt { flex: 1; min-height: 0; display: flex; gap: 24px; }
+.gev-rahmen { flex: 1; position: relative; border: 1px solid var(--akzent-linie); background: var(--video); }
+.gev-rahmen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.gev-kameras { width: 30%; display: none; flex-direction: column; gap: 24px; }
+.gev-haupt.kombi .gev-kameras { display: flex; }
+.gev-kameras .kachel { flex: 1; }
+
+/* Testbild */
+#ansicht-test { align-items: center; justify-content: center; gap: 64px; }
+.test-uhr { font-family: var(--mono); font-size: 180px; letter-spacing: 4px; }
+.test-balken { position: relative; width: 1600px; height: 24px; border: 1px solid var(--akzent); }
+#test-zeiger { position: absolute; top: 0; bottom: 0; width: 40px; background: var(--akzent); }
+.test-hinweis { font-size: 26px; color: var(--text-leise); max-width: 1500px; text-align: center; }
+
+#verbindung { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10; padding: 12px 24px; border: 1px solid var(--alarm); background: rgba(4, 8, 14, 0.9); font-family: var(--mono); font-size: 22px; color: #FF8A8A; }

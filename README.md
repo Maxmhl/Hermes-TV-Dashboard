@@ -1,0 +1,144 @@
+# Hermes TV-Dashboard
+
+Ein Dashboard im Hermes-Look, das komplett auf dem Server läuft und als **ein einziger 1080p-Stream** auf den Fernseher kommt. Der Raspberry Pi Zero W am Hisense spielt nur diesen Stream ab und schaltet den Fernseher per CEC. Was zu sehen ist, entscheidet der Hermes Agent über MCP: Startbildschirm, Frigate-Kameras einzeln oder mehrere, God's Eye View oder eine Kombination.
+
+- Konzept und Plan: [Hermes TV-Dashboard – Konzept und Plan](https://claude.ai/artifact/1aL6RHPnegv36Mkoupr1sE)
+- Design: [Hermes TV-Dashboard Design](https://claude.ai/artifact/NftDPsYsxg9HYYtvPT1b6R)
+
+```
+Hermes ──MCP──► tv-controller ──WebSocket──► Chromium (tv-renderer) ──ffmpeg/NVENC──► go2rtc ──RTSP──► Pi Zero W ──HDMI──► Hisense
+Home Assistant ─REST─┘   │                         ▲ Kameras per WebRTC                ▲
+                         └──MQTT (CEC-Befehle)──────┼───────────────────────────────────┘ Pi-Agent
+Frigate ──MQTT (Ereignisse)─► tv-controller         └── go2rtc holt die Kameras von Frigate
+```
+
+## Inhalt
+
+| Ordner | Was | Läuft auf |
+| --- | --- | --- |
+| `controller/` | Steuerdienst: REST, MCP (`/mcp`), WebSocket, MQTT, Home-Assistant-Abfrage | Server (Docker) |
+| `ui/` | Oberfläche: Startbildschirm, Kamera, Mehrfachansicht, Ereignis, God's Eye View, Kombi, Testbild | Chromium im Renderer |
+| `renderer/` | Xorg (NVIDIA, virtueller Bildschirm) oder Xvfb, Chromium-Kiosk, ffmpeg-Encoder | Server (Docker, GPU) |
+| `pi/` | mpv-Player, CEC-Agent über MQTT, Installationsskript | Raspberry Pi |
+| `config/` | Beispielkonfigurationen für Steuerdienst und go2rtc | Server |
+
+## Server einrichten
+
+Voraussetzung: Docker mit Compose und das NVIDIA Container Toolkit auf dem Rechner mit den V100.
+
+```bash
+git clone https://github.com/Maxmhl/Hermes-TV-Dashboard.git
+cd Hermes-TV-Dashboard
+cp .env.example .env
+cp config/hermes-tv.example.yaml config/hermes-tv.yaml
+cp config/go2rtc.example.yaml config/go2rtc.yaml
+# .env und beide YAML-Dateien anpassen (IPs, Kameras, Home-Assistant-Entities, MQTT)
+docker compose up -d --build
+```
+
+Prüfen:
+
+1. `http://<server>:8080/ui/` im Browser zeigt den Startbildschirm (Vorschau, ohne Stream).
+2. `http://<server>:1984/` (go2rtc) listet den Stream `hermes-tv` mit einem Abnehmer, sobald der Pi läuft. Mit VLC lässt sich `rtsp://<server>:8554/hermes-tv` auch direkt am PC testen.
+3. `docker compose logs -f tv-renderer` zeigt, ob Xorg auf der GPU läuft (`Starte Xorg auf GPU …`) oder auf Xvfb ausgewichen ist, und welcher Encoder (`nvenc` oder `x264`) benutzt wird.
+
+### Ansicht ohne Hermes umschalten
+
+```bash
+curl -X POST http://<server>:8080/api/anzeigen -H 'Content-Type: application/json' \
+     -d '{"ansicht": "kamera", "kameras": ["Haustür"]}'
+curl -X POST http://<server>:8080/api/anzeigen -H 'Content-Type: application/json' -d '{"ansicht": "test"}'
+curl -X POST http://<server>:8080/api/fertig
+```
+
+## Raspberry Pi einrichten
+
+Raspberry Pi OS Lite (Bookworm, 32 Bit für den Zero W), per SSH erreichbar. CEC am Hisense in den Einstellungen einschalten.
+
+```bash
+git clone https://github.com/Maxmhl/Hermes-TV-Dashboard.git
+cd Hermes-TV-Dashboard/pi
+sudo ./install.sh
+sudo nano /etc/hermes-tv/agent.env   # STREAM_URL und MQTT eintragen
+sudo reboot
+```
+
+Danach laufen zwei Dienste: `hermes-tv-player` (mpv, spielt den Stream) und `hermes-tv-agent` (CEC-Befehle per MQTT). Logs: `journalctl -u hermes-tv-agent -f`.
+
+## Hermes anbinden
+
+Der Steuerdienst ist ein MCP-Server (Streamable HTTP) unter `http://<server>:8080/mcp`. In der Hermes-Konfiguration als MCP-Server mit dieser URL eintragen, zum Beispiel:
+
+```yaml
+mcp_servers:
+  hermes-tv:
+    url: "http://192.168.1.20:8080/mcp"
+```
+
+Das genaue Format hängt von der Hermes-Version ab, siehe dessen Dokumentation.
+
+| Werkzeug | Wirkung |
+| --- | --- |
+| `tv_anzeigen(ansicht, kameras, ort, dauer_s)` | Ansicht umschalten, Fernseher bei Bedarf einschalten |
+| `tv_kameras()` | Kameras, Gruppen und Aliase |
+| `tv_status()` | Aktuelle Ansicht, Restzeit, Pi und Fernseher |
+| `tv_zurueck()` | „Hermes, zurück“: Startbildschirm |
+| `tv_fertig()` | „Hermes, fertig“: Fernseher auf den Standard-Eingang (`fernseher.rueckgabe`) |
+| `tv_ein()` / `tv_aus()` | Fernseher ein / Standby |
+| `gev_fliegen(ort)` | God's Eye View zeigen (Anfliegen eines Orts folgt in Phase 5) |
+
+## REST-API (für Home Assistant und Tests)
+
+| Methode | Pfad | Inhalt |
+| --- | --- | --- |
+| GET | `/api/status` | Gesamter Zustand |
+| GET | `/api/kameras` | Kameras und Gruppen |
+| POST | `/api/anzeigen` | `{"ansicht", "kameras", "ort", "dauer_s"}` |
+| POST | `/api/zurueck` | Startbildschirm |
+| POST | `/api/fertig` | Fernseher zurückgeben |
+| POST | `/api/tv/ein`, `/api/tv/aus` | CEC ein / Standby |
+| POST | `/api/sprache` | `{"status": "bereit"\|"hoert_zu"\|"denkt"\|"spricht", "text"}` für die Sprachleiste |
+
+Beispiel für Home Assistant (`configuration.yaml`):
+
+```yaml
+rest_command:
+  hermes_tv_anzeigen:
+    url: http://192.168.1.20:8080/api/anzeigen
+    method: POST
+    content_type: application/json
+    payload: '{"ansicht": "{{ ansicht }}", "kameras": {{ kameras | default([]) | tojson }}}'
+```
+
+## Fernseher zurückgeben
+
+Nach `fernseher.anzeigezeit_min` oder auf „Hermes, fertig“ wechselt der Fernseher auf `fernseher.rueckgabe`: `hdmi1` bis `hdmi4`, `tv` oder `standby`. HDMI-Eingänge schaltet der Pi per CEC um, indem er den Ziel-Eingang als aktive Quelle meldet. Ob der Hisense bei `tv` zuverlässig zum Fernsehprogramm zurückspringt, muss getestet werden; sonst über den lokalen MQTT-Dienst von VIDAA nachrüsten.
+
+## Stand
+
+- [x] Phase 1 – Stream-Grundgerüst: Renderer (Xorg-NVIDIA mit Xvfb-Ausweichlösung), Encoder (NVENC oder x264), go2rtc, Pi-Player, Testbild (`ansicht: test`)
+- [x] Phase 2 – Kameras: Vollbild, Mehrfachansicht (bis 9), Substreams
+- [x] Phase 3 – Steuerdienst, MCP, CEC-Agent, Rückgabe auf Standard-Eingang
+- [x] Phase 4 – Startbildschirm mit Werten aus Home Assistant, Sprachleiste
+- [ ] Phase 5 – God's Eye View: wird als Seite eingebettet; Orte anfliegen und Kameras öffnen fehlt noch
+- [x] Phase 6 – Ereignis-Ansicht bei Frigate-Erkennungen (nur wenn der Fernseher an ist, außer `ereignis.einschalten: true`)
+
+Noch nicht auf der echten Hardware getestet: Xorg auf der V100 ohne Monitor, NVENC im Container, CEC-Umschaltung am Hisense. Das ist der erste Test.
+
+## Fehlersuche
+
+- **Renderer fällt auf Xvfb zurück:** `docker compose exec tv-renderer cat /tmp/Xorg.0.log`. Häufig fehlt die Fähigkeit `display` des NVIDIA Container Toolkits oder der Container braucht Zugriff auf ein TTY; als Test `privileged: true` beim Dienst `tv-renderer` setzen.
+- **Kein Bild am Pi:** Stream erst mit VLC am PC prüfen, dann `journalctl -u hermes-tv-player -f` auf dem Pi.
+- **Kameras bleiben schwarz:** In go2rtc (`:1984`) prüfen, ob die Kamera-Streams laufen. H.265-Kameras in go2rtc nach H.264 umwandeln (Beispiel in `config/go2rtc.example.yaml`).
+- **CEC reagiert nicht:** `cec-ctl -d /dev/cec0 --playback` und `cec-ctl -d /dev/cec0 --to 0 --give-device-power-status` direkt auf dem Pi testen; CEC muss am Hisense eingeschaltet sein.
+
+## Entwicklung
+
+```bash
+cd controller
+pip install -e '.[test]'
+pytest
+HERMES_TV_CONFIG=../config/hermes-tv.example.yaml uvicorn hermes_tv.app:app --port 8080 --reload
+```
+
+`ui/vendor/video-rtc.js` stammt aus [go2rtc](https://github.com/AlexxIT/go2rtc) (MIT-Lizenz, siehe `ui/vendor/LICENSE-go2rtc`).

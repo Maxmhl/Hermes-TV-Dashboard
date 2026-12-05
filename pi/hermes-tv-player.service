@@ -1,0 +1,14 @@
+[Unit]
+Description=Hermes TV-Dashboard Player (mpv)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/hermes-tv/player.sh
+Restart=always
+RestartSec=2
+User=hermes-tv
+SupplementaryGroups=video render
+
+[Install]
+WantedBy=multi-user.target

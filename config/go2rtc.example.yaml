@@ -1,0 +1,27 @@
+# go2rtc für das Hermes TV-Dashboard. Kopieren nach config/go2rtc.yaml.
+
+api:
+  listen: ":1984"
+  origin: "*"            # die Oberfläche (Port 8080) holt die Kameras per WebSocket von hier
+
+rtsp:
+  listen: ":8554"
+
+webrtc:
+  listen: ":8555"
+  candidates:
+    - stun:8555          # bei Problemen hier die LAN-IP des Servers eintragen, z. B. 192.168.1.20:8555
+
+streams:
+  # Ausgang des Renderers: ffmpeg schickt das Dashboard hierher, der Pi holt es ab.
+  hermes-tv:
+
+  # Kameras: am einfachsten vom go2rtc in Frigate übernehmen (TrueNAS-IP anpassen).
+  # Für den Pi und die Oberfläche H.264 verwenden; H.265 wandelt go2rtc mit ffmpeg um (siehe unten).
+  haustuer: rtsp://192.168.1.10:8554/haustuer
+  haustuer_sub: rtsp://192.168.1.10:8554/haustuer_sub
+  werkstatt: rtsp://192.168.1.10:8554/werkstatt
+  werkstatt_sub: rtsp://192.168.1.10:8554/werkstatt_sub
+
+  # Beispiel H.265-Kamera → H.264 in 1080p:
+  # aussen1: ffmpeg:rtsp://192.168.1.10:8554/aussen1#video=h264#width=1920#hardware

@@ -1,0 +1,15 @@
+[Unit]
+Description=Hermes TV-Agent (CEC über MQTT)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/hermes-tv/agent.env
+ExecStart=/usr/bin/python3 /opt/hermes-tv/hermes-tv-agent.py
+Restart=always
+RestartSec=5
+User=hermes-tv
+SupplementaryGroups=video
+
+[Install]
+WantedBy=multi-user.target

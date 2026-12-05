@@ -1,0 +1,164 @@
+"""FastAPI-Anwendung: REST, WebSocket für die Oberfläche, MCP für Hermes."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import os
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import __version__, homeassistant
+from .config import lade_config
+from .mcp_werkzeuge import baue_mcp
+from .mqtt_bruecke import MQTTBruecke
+from .steuerung import Steuerung
+
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO"),
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+log = logging.getLogger("hermes_tv")
+
+
+class Verbindungen:
+    """Alle offenen WebSockets der Oberfläche (normalerweise genau einer: der Renderer)."""
+
+    def __init__(self) -> None:
+        self.offen: set[WebSocket] = set()
+
+    async def senden(self, daten: dict[str, Any]) -> None:
+        for ws in list(self.offen):
+            try:
+                await ws.send_json(daten)
+            except Exception:
+                self.offen.discard(ws)
+
+
+cfg = lade_config()
+bruecke = MQTTBruecke(cfg.mqtt)
+verbindungen = Verbindungen()
+steuerung = Steuerung(cfg, bruecke, verbindungen.senden)
+mcp = baue_mcp(lambda: steuerung)
+mcp_app = mcp.streamable_http_app()
+
+
+@contextlib.asynccontextmanager
+async def lebensdauer(app: FastAPI):
+    loop = asyncio.get_running_loop()
+    bruecke.starten(loop, steuerung.frigate_ereignis, steuerung.melden)
+    ha = asyncio.create_task(homeassistant.schleife(cfg.homeassistant, steuerung.ha_aktualisieren))
+    async with mcp.session_manager.run():
+        log.info("Hermes TV-Steuerdienst %s läuft, %d Kamera(s) eingetragen", __version__, len(cfg.kameras))
+        yield
+    ha.cancel()
+    bruecke.stoppen()
+
+
+app = FastAPI(title="Hermes TV-Dashboard", version=__version__, lifespan=lebensdauer)
+
+
+# --- REST ---------------------------------------------------------------------
+
+
+class AnzeigenAnfrage(BaseModel):
+    ansicht: str
+    kameras: list[str] | None = None
+    ort: str | None = None
+    dauer_s: float | None = None
+
+
+class SprachAnfrage(BaseModel):
+    status: str
+    text: str | None = None
+
+
+@app.get("/api/status")
+async def status() -> dict[str, Any]:
+    return steuerung.schnappschuss()
+
+
+@app.get("/api/kameras")
+async def kameras() -> dict[str, Any]:
+    return {
+        "kameras": [k.model_dump() for k in cfg.kameras],
+        "gruppen": {n: g.model_dump() for n, g in cfg.gruppen.items()},
+    }
+
+
+@app.post("/api/anzeigen")
+async def anzeigen(anfrage: AnzeigenAnfrage) -> dict[str, Any]:
+    return await steuerung.anzeigen(anfrage.ansicht, anfrage.kameras, anfrage.ort, anfrage.dauer_s)
+
+
+@app.post("/api/zurueck")
+async def zurueck() -> dict[str, Any]:
+    return await steuerung.zurueck()
+
+
+@app.post("/api/fertig")
+async def fertig() -> dict[str, Any]:
+    return await steuerung.fertig()
+
+
+@app.post("/api/tv/ein")
+async def tv_ein() -> dict[str, Any]:
+    return await steuerung.tv_ein()
+
+
+@app.post("/api/tv/aus")
+async def tv_aus() -> dict[str, Any]:
+    return await steuerung.tv_aus()
+
+
+@app.post("/api/sprache")
+async def sprache(anfrage: SprachAnfrage) -> dict[str, Any]:
+    return await steuerung.sprachstatus(anfrage.status, anfrage.text)
+
+
+@app.get("/api/ui-config")
+async def ui_config() -> dict[str, Any]:
+    return {
+        "go2rtc": cfg.go2rtc.url.rstrip("/"),
+        "frigate": (cfg.frigate.url or "").rstrip("/") or None,
+        "rueckgabe": cfg.fernseher.rueckgabe,
+    }
+
+
+# --- WebSocket für die Oberfläche -----------------------------------------------
+
+
+@app.websocket("/ws")
+async def ws(websocket: WebSocket) -> None:
+    await websocket.accept()
+    verbindungen.offen.add(websocket)
+    await websocket.send_json(steuerung.schnappschuss())
+    try:
+        while True:
+            await websocket.receive_text()  # die Oberfläche sendet nur Pings
+    except WebSocketDisconnect:
+        pass
+    finally:
+        verbindungen.offen.discard(websocket)
+
+
+# --- Oberfläche und MCP ---------------------------------------------------------
+
+ui_pfad = Path(os.environ.get("HERMES_TV_UI", Path(__file__).resolve().parents[2] / "ui"))
+if ui_pfad.is_dir():
+    app.mount("/ui", StaticFiles(directory=ui_pfad, html=True), name="ui")
+
+
+@app.get("/", include_in_schema=False)
+async def wurzel() -> RedirectResponse:
+    return RedirectResponse("/ui/")
+
+
+# Muss als Letztes kommen: die MCP-App bedient /mcp und alles, was oben nicht passt.
+app.mount("/", mcp_app)

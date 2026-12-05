@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Hermes TV-Dashboard</title>
+<meta name="viewport" content="width=1920, height=1080">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500&family=Inter:wght@400;500&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="buehne">
+
+  <!-- Startbildschirm -->
+  <section class="ansicht" id="ansicht-start" data-ansicht="start">
+    <header class="kopf">
+      <div class="kopf-links">
+        <div class="logo">HERMES</div>
+        <div class="online"><span class="punkt" id="online-punkt"></span><span id="online-text">ONLINE</span></div>
+      </div>
+      <div class="kopf-rechts">
+        <div id="datum"></div>
+        <div class="trenner"></div>
+        <div id="kopf-werte" class="hell"></div>
+      </div>
+    </header>
+    <main class="start-haupt">
+      <section class="panel">
+        <h2>HAUS &amp; SICHERHEIT</h2>
+        <div class="werte" id="werte-links"></div>
+        <div class="unterkopf">LETZTE EREIGNISSE</div>
+        <div class="ereignis-liste" id="ereignis-liste"></div>
+      </section>
+      <section class="ring-bereich">
+        <svg class="ring" width="620" height="620" viewBox="0 0 620 620" aria-hidden="true">
+          <circle cx="310" cy="310" r="300" class="r-duenn"/>
+          <circle cx="310" cy="310" r="280" class="r-ticks"/>
+          <g class="r-dreh"><circle cx="310" cy="310" r="256" class="r-bogen"/></g>
+          <circle cx="310" cy="310" r="236" class="r-innen"/>
+          <circle cx="310" cy="310" r="200" class="r-kern"/>
+          <line x1="310" y1="2" x2="310" y2="34"/><line x1="310" y1="586" x2="310" y2="618"/>
+          <line x1="2" y1="310" x2="34" y2="310"/><line x1="586" y1="310" x2="618" y2="310"/>
+        </svg>
+        <div class="ring-text">
+          <div class="uhr" id="uhr">--:--</div>
+          <div class="gruss" id="gruss"></div>
+          <div class="systemzeile"><span class="punkt gruen" id="system-punkt"></span><span id="system-text">ALLE SYSTEME LAUFEN</span></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>SYSTEME</h2>
+        <div class="werte" id="werte-rechts"></div>
+      </section>
+    </main>
+    <footer class="sprachleiste">
+      <svg class="welle" id="welle" width="200" height="64" viewBox="0 0 200 64" aria-hidden="true"></svg>
+      <div class="sprachstatus" id="sprachstatus">BEREIT</div>
+      <div class="trenner hoch"></div>
+      <div class="sprachtext" id="sprachtext"></div>
+    </footer>
+  </section>
+
+  <!-- Kamera Vollbild und Ereignis -->
+  <section class="ansicht vollbild" id="ansicht-kamera" data-ansicht="kamera">
+    <div class="video-flaeche" id="kamera-video"></div>
+    <div class="ecke ol"></div><div class="ecke or"></div><div class="ecke ul"></div><div class="ecke ur"></div>
+    <div class="overlay ol-box">
+      <div class="zeile"><span class="live"><span class="punkt rot"></span>LIVE</span><span class="kamera-titel" id="kamera-titel"></span></div>
+      <div class="klein" id="kamera-quelle">Frigate · go2rtc</div>
+    </div>
+    <div class="overlay or-box">
+      <div class="uhr-klein" id="kamera-uhr">--:--</div>
+      <div class="klein" id="kamera-datum"></div>
+    </div>
+    <div class="overlay ul-box" id="kamera-erkannt" hidden>
+      <span class="unterkopf">ERKANNT</span><span class="chip" id="kamera-objekt"></span>
+    </div>
+    <div class="overlay ur-box">
+      <span>„Hermes, fertig“</span><span class="trenner"></span><span class="klein" id="kamera-rest"></span>
+    </div>
+  </section>
+
+  <!-- Mehrfachansicht -->
+  <section class="ansicht" id="ansicht-mehrfach" data-ansicht="mehrfach">
+    <header class="kopf">
+      <div class="kopf-links">
+        <div class="logo">HERMES</div>
+        <div class="trenner hoch"></div>
+        <div class="kopf-titel" id="mehrfach-titel">MEHRFACHANSICHT</div>
+      </div>
+      <div class="uhr-kopf" id="mehrfach-uhr">--:--</div>
+    </header>
+    <main class="raster" id="raster"></main>
+  </section>
+
+  <!-- God's Eye View und Kombination -->
+  <section class="ansicht" id="ansicht-gev" data-ansicht="gev">
+    <header class="kopf">
+      <div class="kopf-links">
+        <div class="logo">HERMES</div>
+        <div class="trenner hoch"></div>
+        <div class="kopf-titel" id="gev-titel">GOD’S EYE VIEW</div>
+      </div>
+      <div class="uhr-kopf" id="gev-uhr">--:--</div>
+    </header>
+    <main class="gev-haupt" id="gev-haupt">
+      <div class="gev-rahmen"><iframe id="gev-frame" title="God's Eye View" allow="autoplay; fullscreen"></iframe></div>
+      <aside class="gev-kameras" id="gev-kameras"></aside>
+    </main>
+  </section>
+
+  <!-- Testbild für Phase 1: Verzögerung messen -->
+  <section class="ansicht" id="ansicht-test" data-ansicht="test">
+    <div class="test-uhr" id="test-uhr">00:00:00.000</div>
+    <div class="test-balken"><div id="test-zeiger"></div></div>
+    <div class="test-hinweis">Testbild · /ui/?vorschau=test im Laptop öffnen, Laptop und Fernseher zusammen fotografieren: Differenz der Uhren = Verzögerung</div>
+  </section>
+
+  <div id="verbindung" hidden>Verbindung zum Steuerdienst unterbrochen …</div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

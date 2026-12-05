@@ -1,0 +1,59 @@
+# Hermes TV-Dashboard – läuft auf dem Rechner mit den V100.
+# Vorher: config/hermes-tv.yaml und config/go2rtc.yaml aus den .example-Dateien anlegen, .env aus .env.example.
+
+services:
+  go2rtc:
+    image: alexxit/go2rtc:latest
+    restart: unless-stopped
+    ports:
+      - "${GO2RTC_API_PORT:-1984}:1984"        # Web-Oberfläche und API
+      - "${GO2RTC_RTSP_PORT:-8554}:8554"       # hier holt der Pi den Stream hermes-tv ab
+      - "${GO2RTC_WEBRTC_PORT:-8555}:8555/tcp"
+      - "${GO2RTC_WEBRTC_PORT:-8555}:8555/udp"
+    volumes:
+      - ./config/go2rtc.yaml:/config/go2rtc.yaml
+
+  tv-controller:
+    build:
+      context: .
+      dockerfile: controller/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${CONTROLLER_PORT:-8080}:8080"       # REST, MCP (/mcp) und Oberfläche (/ui/)
+    volumes:
+      - ./config/hermes-tv.yaml:/config/hermes-tv.yaml:ro
+
+  tv-renderer:
+    build: ./renderer
+    restart: unless-stopped
+    shm_size: 1gb
+    depends_on:
+      - tv-controller
+      - go2rtc
+    environment:
+      RENDER_MODUS: ${RENDER_MODUS:-auto}     # auto | nvidia | xvfb
+      ENCODER: ${ENCODER:-auto}               # auto | nvenc | x264
+      GPU_INDEX: ${GPU_INDEX:-0}
+      BREITE: ${BREITE:-1920}
+      HOEHE: ${HOEHE:-1080}
+      FPS: ${FPS:-30}
+      BITRATE: ${BITRATE:-5M}
+      UI_URL: http://tv-controller:8080/ui/
+      STREAM_ZIEL: rtsp://go2rtc:8554/hermes-tv
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${GPU_INDEX:-0}"]
+              capabilities: [gpu, video, graphics, display, utility, compute]
+
+  # Phase 5: God's Eye View als eigener Dienst (https://github.com/bilawalsidhu/gods-eye-view).
+  # Repo nach ./gev klonen, dort die README befolgen und diesen Block einkommentieren.
+  # gev:
+  #   build: ./gev
+  #   restart: unless-stopped
+  #   env_file: ./gev/.env
+  #   expose:
+  #     - "5173"

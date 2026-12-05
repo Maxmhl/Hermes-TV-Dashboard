@@ -1,0 +1,87 @@
+# Konfiguration des Steuerdienstes. Kopieren nach config/hermes-tv.yaml.
+# ${VAR} wird durch Umgebungsvariablen aus .env ersetzt.
+
+allgemein:
+  name: Max                     # für die Begrüßung
+  ort: Frankenheim
+
+kameras:
+  # name = Stream in go2rtc, substream = kleinerer Stream für Mehrfachansicht und Kombi
+  - name: haustuer
+    titel: Haustür
+    aliase: [Eingang, Tür]
+    substream: haustuer_sub
+  - name: werkstatt
+    titel: Werkstatt
+    substream: werkstatt_sub
+
+gruppen:
+  aussen:
+    kameras: [haustuer]
+    aliase: [Außenkameras, draußen]
+
+fernseher:
+  rueckgabe: hdmi1              # hdmi1 bis hdmi4, tv oder standby
+  anzeigezeit_min: 5            # danach wechselt der Fernseher auf "rueckgabe"
+
+ereignis:
+  aktiv: true
+  kameras: [haustuer]           # leer = alle Kameras
+  objekte: [person]
+  dauer_s: 60
+  einschalten: false            # true = Fernseher auch einschalten, wenn er aus ist
+
+mqtt:
+  host: 192.168.1.5             # MQTT-Broker von Home Assistant
+  port: 1883
+  benutzer: ${MQTT_BENUTZER}
+  passwort: ${MQTT_PASSWORT}
+  praefix: hermes-tv
+  frigate_topic: frigate/events
+
+go2rtc:
+  url: http://go2rtc:1984       # so erreicht der Browser im Renderer go2rtc
+
+frigate:
+  url: http://192.168.1.10:5000 # für die Vorschaubilder der letzten Ereignisse
+
+homeassistant:
+  url: http://192.168.1.5:8123
+  token: ${HA_TOKEN}
+  intervall_s: 15
+  werte:
+    # seite: links (Haus & Sicherheit), rechts (Systeme), kopf (oben rechts)
+    - titel: Frankenheim
+      entity: sensor.wetterstation_temperatur
+      einheit: °C
+      seite: kopf
+    - titel: Alarmanlage
+      entity: alarm_control_panel.haus
+      texte: {disarmed: Unscharf, armed_home: Scharf (zu Hause), armed_away: Scharf, triggered: AUSGELÖST}
+    - titel: Haustür
+      entity: binary_sensor.haustuer_kontakt
+      texte: {"off": Geschlossen, "on": Offen}
+    - titel: Schloss
+      entity: lock.haustuer
+      texte: {locked: Verriegelt, unlocked: Offen}
+    - titel: Radar Zimmer
+      entity: binary_sensor.radar_zimmer
+      texte: {"off": Leer, "on": Anwesend}
+    - titel: Bambu P2S
+      entity: sensor.p2s_print_status
+    - titel: GPU-Server
+      entity: sensor.gpu_auslastung
+      einheit: "%"
+      seite: rechts
+    - titel: TrueNAS Speicher
+      entity: sensor.truenas_pool_belegt
+      einheit: "%"
+      seite: rechts
+    - titel: Energie (Victron)
+      entity: sensor.victron_leistung
+      einheit: W
+      seite: rechts
+
+gev:
+  url:                          # Phase 5, z. B. http://gev:5173
+  ort_url_vorlage:              # falls God's Eye View Orte per Adresse öffnen kann, z. B. http://gev:5173/?q={ort}

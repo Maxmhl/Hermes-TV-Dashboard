@@ -1,0 +1,15 @@
+# Eigene Konfiguration und Geheimnisse
+.env
+config/hermes-tv.yaml
+config/go2rtc.yaml
+pi/agent.env
+
+# God's Eye View wird separat geklont (Phase 5)
+gev/
+
+# Python
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
