@@ -18,6 +18,14 @@ warn() { echo -e "\033[33m   ! $*\033[0m"; }
 [ "$(id -u)" -eq 0 ] || { echo "Bitte mit sudo bzw. als root ausführen." >&2; exit 1; }
 . /etc/os-release
 
+# --- 0. Laufende Dienste anhalten, damit sich alle Dateien austauschen lassen --------------------------
+if systemctl list-unit-files 'hermes-tv-*' >/dev/null 2>&1; then
+    log "Dienste anhalten"
+    systemctl stop hermes-tv-renderer hermes-tv-controller hermes-tv-go2rtc 2>/dev/null || true
+    pkill -x Xorg 2>/dev/null || true
+    pkill -x Xvfb 2>/dev/null || true
+fi
+
 # --- 1. Pakete -----------------------------------------------------------------------
 log "Pakete installieren ($PRETTY_NAME)"
 export DEBIAN_FRONTEND=noninteractive
