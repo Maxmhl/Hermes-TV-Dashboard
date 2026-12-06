@@ -14,6 +14,7 @@ BROWSER="${CHROMIUM_BIN:-$(command -v chromium || command -v chromium-browser ||
 export DISPLAY=:0
 
 log() { echo "[renderer] $*"; }
+log "Version 2026-12-06b"
 
 busid_aus_nvidia_smi() {
     # 00000000:3B:00.0 → PCI:59@0:0:0
@@ -73,7 +74,7 @@ starte_xvfb_gpu() {
     log "Starte Xvfb mit GPU-Beschleunigung über Vulkan"
     Xvfb :0 -screen 0 "${BREITE}x${HOEHE}x24" -nolisten tcp >/dev/null 2>&1 &
     warte_auf_x || { log "Xvfb startet nicht"; exit 1; }
-    if ls /usr/share/vulkan/icd.d/nvidia* /etc/vulkan/icd.d/nvidia* >/dev/null 2>&1; then
+    if ls /usr/share/vulkan/icd.d/nvidia* /etc/vulkan/icd.d/nvidia* 2>/dev/null | grep -q .; then
         GPU_FLAGS=(--ignore-gpu-blocklist --use-angle=vulkan --enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan
                    --disable-vulkan-surface --enable-gpu-rasterization --enable-unsafe-swiftshader)
     else
