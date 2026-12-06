@@ -81,8 +81,10 @@ fi
 # --- 3. go2rtc -----------------------------------------------------------------------------
 if [ ! -x /usr/local/bin/go2rtc ] || [ "$UPDATE" -eq 1 ]; then
     log "go2rtc herunterladen"
-    curl -fsSL -o /usr/local/bin/go2rtc https://github.com/AlexxIT/go2rtc/releases/latest/download/go2rtc_linux_amd64
-    chmod +x /usr/local/bin/go2rtc
+    # erst in eine neue Datei laden und dann austauschen: die laufende Datei lässt sich nicht überschreiben
+    curl -fsSL -o /usr/local/bin/go2rtc.neu https://github.com/AlexxIT/go2rtc/releases/latest/download/go2rtc_linux_amd64
+    chmod +x /usr/local/bin/go2rtc.neu
+    mv -f /usr/local/bin/go2rtc.neu /usr/local/bin/go2rtc
 fi
 
 # --- 4. Programm nach /opt/hermes-tv ------------------------------------------------------------
