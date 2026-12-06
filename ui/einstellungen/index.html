@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="de" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermes TV · Einstellungen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="einstellungen.css">
+</head>
+<body>
+
+<!-- Anmeldung -->
+<section id="anmeldung" class="anmeldung" hidden>
+  <form id="anmelde-form" class="karte schmal">
+    <div class="logo">HERMES</div>
+    <h1 id="anmelde-titel">Anmelden</h1>
+    <p id="anmelde-text" class="leise">Passwort für die Einstellungen eingeben.</p>
+    <label>Passwort <input type="password" id="pw1" autocomplete="current-password" required></label>
+    <label id="pw2-zeile" hidden>Passwort wiederholen <input type="password" id="pw2" autocomplete="new-password"></label>
+    <p id="anmelde-fehler" class="fehler" hidden></p>
+    <button type="submit" class="primaer" id="anmelde-knopf">Anmelden</button>
+  </form>
+</section>
+
+<!-- Einstellungen -->
+<div id="app" class="app" hidden>
+  <header class="kopf">
+    <div class="logo">HERMES <span>TV · EINSTELLUNGEN</span></div>
+    <div class="kopf-rechts">
+      <a href="/ui/" target="_blank" rel="noopener">Dashboard ansehen</a>
+      <button type="button" class="leise-knopf" id="abmelden">Abmelden</button>
+    </div>
+  </header>
+
+  <nav class="navi" id="navi">
+    <a href="#uebersicht" data-ziel="uebersicht">Übersicht</a>
+    <a href="#kameras" data-ziel="kameras">Kameras</a>
+    <a href="#fernseher" data-ziel="fernseher">Fernseher</a>
+    <a href="#ha" data-ziel="ha">Home Assistant</a>
+    <a href="#mqtt" data-ziel="mqtt">MQTT</a>
+    <a href="#darstellung" data-ziel="darstellung">Darstellung</a>
+    <a href="#gev" data-ziel="gev">God’s Eye View</a>
+    <a href="#pi" data-ziel="pi">Raspberry Pi</a>
+    <a href="#sicherheit" data-ziel="sicherheit">Passwort</a>
+  </nav>
+
+  <main class="inhalt">
+
+    <section class="seite" id="seite-uebersicht">
+      <h2>Übersicht</h2>
+      <div class="kacheln" id="status-kacheln"></div>
+      <div class="karte">
+        <h3>Hermes anbinden</h3>
+        <p class="leise">In <code>~/.hermes/config.yaml</code> auf dem Rechner mit Hermes eintragen, danach im Chat <code>/reload-mcp</code>.</p>
+        <pre class="code" id="hermes-yaml"></pre>
+        <button type="button" class="leise-knopf" data-kopieren="hermes-yaml">Kopieren</button>
+      </div>
+      <div class="karte">
+        <h3>Allgemein</h3>
+        <div class="raster2">
+          <label>Begrüßung für <input data-pfad="allgemein.name" placeholder="Max"></label>
+          <label>Ort in der Kopfzeile <input data-pfad="allgemein.ort" placeholder="Frankenheim"></label>
+          <label>Adresse des Dashboards von außen
+            <input data-pfad="netz.adresse" id="netz-adresse" placeholder="192.168.178.99:6789">
+            <small>IP von TrueNAS und weitergeleiteter Port. Daraus entstehen die Adressen für Hermes und den Pi.</small>
+          </label>
+          <label id="port-zeile">Port des Steuerdienstes im Container
+            <input type="number" id="controller-port" min="1" max="65535">
+            <small>Nach dem Speichern startet der Dienst auf dem neuen Port.</small>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <section class="seite" id="seite-kameras" hidden>
+      <h2>Kameras</h2>
+      <div class="karte">
+        <h3>Frigate</h3>
+        <p class="leise">Bei der TrueNAS-App: IP von TrueNAS und der Web-Port der App. Verlangt der Port eine Anmeldung, Frigate-Benutzer und Passwort eintragen.</p>
+        <div class="raster2">
+          <label>Adresse <input data-pfad="frigate.url" placeholder="192.168.178.99:30193"></label>
+          <label>RTSP-Port des go2rtc in Frigate <input type="number" id="frigate-rtsp" value="8554"></label>
+          <label>Benutzer <input data-pfad="frigate.benutzer" autocomplete="off"></label>
+          <label>Passwort <input type="password" data-pfad="frigate.passwort" autocomplete="new-password"></label>
+        </div>
+        <div class="knopfzeile">
+          <button type="button" class="primaer" id="frigate-laden">Verbinden und Kameras holen</button>
+          <span class="meldung" id="frigate-meldung"></span>
+        </div>
+      </div>
+      <div class="karte">
+        <div class="karte-kopf"><h3>Kameras im Dashboard</h3><button type="button" class="leise-knopf" id="kamera-neu">+ Kamera von Hand</button></div>
+        <p class="leise">Name = Streamname in go2rtc. Quelle = woher go2rtc das Bild holt. Der Substream wird für die Mehrfachansicht genutzt.</p>
+        <div id="kamera-liste" class="liste"></div>
+      </div>
+      <div class="karte">
+        <div class="karte-kopf"><h3>Gruppen</h3><button type="button" class="leise-knopf" id="gruppe-neu">+ Gruppe</button></div>
+        <p class="leise">Für Befehle wie „Zeig mir alle Außenkameras“.</p>
+        <div id="gruppen-liste" class="liste"></div>
+      </div>
+    </section>
+
+    <section class="seite" id="seite-fernseher" hidden>
+      <h2>Fernseher</h2>
+      <div class="karte">
+        <h3>Zurückgeben</h3>
+        <div class="raster2">
+          <label>Nach „Hermes, fertig“ wechseln auf
+            <select data-pfad="fernseher.rueckgabe">
+              <option value="hdmi1">HDMI 1</option><option value="hdmi2">HDMI 2</option>
+              <option value="hdmi3">HDMI 3</option><option value="hdmi4">HDMI 4</option>
+              <option value="tv">Fernsehprogramm</option><option value="standby">Ausschalten (Standby)</option>
+            </select>
+          </label>
+          <label>Automatisch zurück nach (Minuten) <input type="number" step="0.5" min="0.5" data-pfad="fernseher.anzeigezeit_min" data-typ="zahl"></label>
+        </div>
+      </div>
+      <div class="karte">
+        <h3>Ereignisse von Frigate</h3>
+        <label class="schalter"><input type="checkbox" data-pfad="ereignis.aktiv"> Bei Erkennungen die Kamera automatisch zeigen</label>
+        <div class="raster2">
+          <label>Objekte (Frigate-Labels, mit Komma) <input data-pfad="ereignis.objekte" data-typ="liste" placeholder="person"></label>
+          <label>Anzeigedauer (Sekunden) <input type="number" min="5" data-pfad="ereignis.dauer_s" data-typ="zahl"></label>
+        </div>
+        <label class="schalter"><input type="checkbox" data-pfad="ereignis.einschalten"> Fernseher dafür auch einschalten, wenn er aus ist</label>
+        <p class="leise">Bei diesen Kameras (keine ausgewählt = alle):</p>
+        <div id="ereignis-kameras" class="chips"></div>
+      </div>
+    </section>
+
+    <section class="seite" id="seite-ha" hidden>
+      <h2>Home Assistant</h2>
+      <div class="karte">
+        <h3>Verbindung</h3>
+        <p class="leise">Token: in Home Assistant unten links auf dein Profil → Sicherheit → Langlebige Zugangstoken → Token erstellen.</p>
+        <div class="raster2">
+          <label>Adresse <input data-pfad="homeassistant.url" placeholder="192.168.178.10:8123"></label>
+          <label>Langlebiges Zugangstoken <input type="password" data-pfad="homeassistant.token" autocomplete="off"></label>
+          <label>Abfrage alle (Sekunden) <input type="number" min="5" data-pfad="homeassistant.intervall_s" data-typ="zahl"></label>
+        </div>
+        <div class="knopfzeile">
+          <button type="button" class="primaer" id="ha-laden">Verbinden und Entities holen</button>
+          <span class="meldung" id="ha-meldung"></span>
+        </div>
+      </div>
+      <div class="karte">
+        <div class="karte-kopf"><h3>Werte auf dem Startbildschirm</h3><button type="button" class="leise-knopf" id="wert-neu">+ Wert</button></div>
+        <p class="leise">Links „Haus &amp; Sicherheit“, rechts „Systeme“, oben die Kopfzeile. Beim Tippen in „Entity“ werden passende Einträge vorgeschlagen.</p>
+        <datalist id="entity-liste"></datalist>
+        <div id="wert-liste" class="liste"></div>
+      </div>
+    </section>
+
+    <section class="seite" id="seite-mqtt" hidden>
+      <h2>MQTT</h2>
+      <div class="karte">
+        <p class="leise">Der Broker, den auch Home Assistant und Frigate benutzen (meist Mosquitto, Port 1883). Darüber gehen die CEC-Befehle an den Pi und die Erkennungen von Frigate.</p>
+        <div class="raster2">
+          <label>Broker (IP) <input data-pfad="mqtt.host" placeholder="192.168.178.10"></label>
+          <label>Port <input type="number" data-pfad="mqtt.port" data-typ="zahl"></label>
+          <label>Benutzer <input data-pfad="mqtt.benutzer" autocomplete="off"></label>
+          <label>Passwort <input type="password" data-pfad="mqtt.passwort" autocomplete="new-password"></label>
+          <label>Präfix für den Pi <input data-pfad="mqtt.praefix"></label>
+          <label>Thema der Frigate-Ereignisse <input data-pfad="mqtt.frigate_topic"></label>
+        </div>
+        <div class="knopfzeile">
+          <button type="button" class="primaer" id="mqtt-testen">Verbindung testen</button>
+          <span class="meldung" id="mqtt-meldung"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="seite" id="seite-darstellung" hidden>
+      <h2>Darstellung</h2>
+      <div class="karte">
+        <h3>Renderer</h3>
+        <div class="raster2">
+          <label>Grafik
+            <select data-pfad="renderer.modus">
+              <option value="auto">Automatisch</option>
+              <option value="nvidia">Xorg direkt auf der GPU</option>
+              <option value="xvfb-gpu">Xvfb mit GPU (Vulkan)</option>
+              <option value="xvfb">Software, ohne GPU</option>
+            </select>
+          </label>
+          <label>Encoder
+            <select data-pfad="renderer.encoder">
+              <option value="auto">Automatisch</option><option value="nvenc">NVENC (GPU)</option><option value="x264">x264 (CPU)</option>
+            </select>
+          </label>
+          <label>GPU <select data-pfad="renderer.gpu_index" data-typ="zahl" id="gpu-auswahl"></select></label>
+          <label>Bitrate zum Pi <input data-pfad="renderer.bitrate" placeholder="5M"></label>
+          <label>Bilder pro Sekunde <input type="number" min="10" max="60" data-pfad="renderer.fps" data-typ="zahl"></label>
+        </div>
+      </div>
+      <details class="karte">
+        <summary>Erweitert: go2rtc im Container</summary>
+        <div class="raster2">
+          <label>Adresse für den Browser im Renderer <input data-pfad="go2rtc.url"></label>
+          <label>RTSP-Port <input type="number" data-pfad="go2rtc.rtsp_port" data-typ="zahl"></label>
+          <label>WebRTC-Port <input type="number" data-pfad="go2rtc.webrtc_port" data-typ="zahl"></label>
+        </div>
+      </details>
+    </section>
+
+    <section class="seite" id="seite-gev" hidden>
+      <h2>God’s Eye View</h2>
+      <div class="karte">
+        <p class="leise">Optional. Läuft God’s Eye View als eigener Dienst, hier die Adresse eintragen, wie der Browser im Container sie erreicht.</p>
+        <div class="raster2">
+          <label>Adresse <input data-pfad="gev.url" placeholder="http://127.0.0.1:5173"></label>
+          <label>Adresse mit {ort} zum direkten Öffnen eines Orts <input data-pfad="gev.ort_url_vorlage" placeholder="leer lassen, wenn unbekannt"></label>
+        </div>
+      </div>
+    </section>
+
+    <section class="seite" id="seite-pi" hidden>
+      <h2>Raspberry Pi</h2>
+      <div class="karte">
+        <p class="leise">Auf dem Pi <code>sudo ./install.sh</code> im Ordner <code>pi/</code> ausführen. Es fragt nach diesen Werten – oder du legst die Datei direkt als <code>/etc/hermes-tv/agent.env</code> ab.</p>
+        <pre class="code" id="pi-env">Wird geladen …</pre>
+        <button type="button" class="leise-knopf" data-kopieren="pi-env">Kopieren</button>
+      </div>
+    </section>
+
+    <section class="seite" id="seite-sicherheit" hidden>
+      <h2>Passwort</h2>
+      <form class="karte" id="pw-form">
+        <div class="raster2">
+          <label>Aktuelles Passwort <input type="password" id="pw-alt" autocomplete="current-password" required></label>
+          <label>Neues Passwort <input type="password" id="pw-neu" autocomplete="new-password" minlength="6" required></label>
+        </div>
+        <div class="knopfzeile"><button type="submit" class="primaer">Passwort ändern</button><span class="meldung" id="pw-meldung"></span></div>
+      </form>
+    </section>
+  </main>
+
+  <footer class="speicherleiste">
+    <span id="speicher-meldung" class="meldung"></span>
+    <button type="button" class="leise-knopf" id="verwerfen">Verwerfen</button>
+    <button type="button" class="primaer" id="speichern">Speichern</button>
+  </footer>
+</div>
+
+<script type="module" src="einstellungen.js"></script>
+</body>
+</html>

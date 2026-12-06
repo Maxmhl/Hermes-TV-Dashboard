@@ -18,6 +18,8 @@ class Kamera(BaseModel):
     titel: str | None = Field(default=None, description="Anzeigename, z. B. Haustür")
     aliase: list[str] = Field(default_factory=list)
     substream: str | None = Field(default=None, description="go2rtc-Stream für die Mehrfachansicht")
+    quelle: str | None = Field(default=None, description="Quelle des Hauptstreams für go2rtc, z. B. rtsp://truenas:8554/haustuer")
+    substream_quelle: str | None = Field(default=None, description="Quelle des Substreams für go2rtc")
 
     @property
     def anzeigename(self) -> str:
@@ -61,6 +63,20 @@ class MQTT(BaseModel):
 
 class Go2rtc(BaseModel):
     url: str = Field(default="http://go2rtc:1984", description="Adresse von go2rtc, wie der Browser im Renderer sie erreicht")
+    rtsp_port: int = 8554
+    webrtc_port: int = 8555
+
+
+class Netz(BaseModel):
+    adresse: str | None = Field(default=None, description="Wie das Dashboard von außen erreichbar ist, z. B. 192.168.178.99:6789")
+
+
+class Renderer(BaseModel):
+    modus: Literal["auto", "nvidia", "xvfb-gpu", "xvfb"] = "auto"
+    encoder: Literal["auto", "nvenc", "x264"] = "auto"
+    gpu_index: int = 0
+    bitrate: str = "5M"
+    fps: int = 30
 
 
 class Frigate(BaseModel):
@@ -118,6 +134,8 @@ class Config(BaseModel):
     frigate: Frigate = Field(default_factory=Frigate)
     homeassistant: HomeAssistant = Field(default_factory=HomeAssistant)
     gev: GEV = Field(default_factory=GEV)
+    netz: Netz = Field(default_factory=Netz)
+    renderer: Renderer = Field(default_factory=Renderer)
 
     def kamera(self, name: str) -> Kamera | None:
         return next((k for k in self.kameras if k.name == name), None)

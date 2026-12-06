@@ -66,6 +66,7 @@ class MQTTBruecke:
         if self._client:
             self._client.loop_stop()
             self._client.disconnect()
+            self._client = None
 
     async def befehl(self, cmd: str, **daten: Any) -> None:
         nutzlast = json.dumps({"cmd": cmd, **daten, "ts": time.time()})

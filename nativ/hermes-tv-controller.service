@@ -7,6 +7,9 @@ Wants=network-online.target
 EnvironmentFile=/opt/hermes-tv/.env
 Environment=HERMES_TV_CONFIG=/opt/hermes-tv/config/hermes-tv.yaml
 Environment=HERMES_TV_UI=/opt/hermes-tv/ui
+Environment=HERMES_TV_ENV=/opt/hermes-tv/.env
+Environment=HERMES_TV_GO2RTC=/opt/hermes-tv/config/go2rtc.yaml
+Environment=HERMES_TV_MODUS=nativ
 ExecStart=/bin/sh -c 'exec /opt/hermes-tv/venv/bin/uvicorn hermes_tv.app:app --host 0.0.0.0 --port "${CONTROLLER_PORT:-8080}"'
 Restart=always
 RestartSec=3

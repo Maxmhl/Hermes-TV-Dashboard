@@ -25,12 +25,19 @@ install -m 644 hermes-tv-player.service hermes-tv-agent.service /etc/systemd/sys
 
 echo "== Konfiguration"
 if [ ! -f /etc/hermes-tv/agent.env ] || [ "${1:-}" = "--neu" ]; then
-    if [ -f ../konfigurator.py ]; then
-        python3 ../konfigurator.py --pi --ausgabe /etc/hermes-tv/agent.env
-    else
-        install -m 640 agent.example.env /etc/hermes-tv/agent.env
-        echo "   /etc/hermes-tv/agent.env angelegt – bitte STREAM_URL und MQTT anpassen!"
-    fi
+    echo "   Die Werte stehen auf der Einstellungsseite des Dashboards unter „Raspberry Pi“."
+    read -r -p "   Adresse des Dashboards (IP:Port, z. B. 192.168.178.99:6789): " ADRESSE
+    read -r -p "   MQTT-Broker (IP): " MQTT_HOST
+    read -r -p "   MQTT-Port [1883]: " MQTT_PORT
+    read -r -p "   MQTT-Benutzer (leer = ohne Anmeldung): " MQTT_BENUTZER
+    MQTT_PASSWORT=""
+    if [ -n "$MQTT_BENUTZER" ]; then read -r -s -p "   MQTT-Passwort: " MQTT_PASSWORT; echo; fi
+    printf '%s\n' \
+        "STREAM_URL=http://${ADRESSE}/stream.ts" \
+        "MQTT_HOST=${MQTT_HOST}" "MQTT_PORT=${MQTT_PORT:-1883}" \
+        "MQTT_BENUTZER=${MQTT_BENUTZER}" "MQTT_PASSWORT=${MQTT_PASSWORT}" \
+        "MQTT_PRAEFIX=hermes-tv" "CEC_GERAET=/dev/cec0" 'CEC_NAME="Hermes TV"' "STATUS_INTERVALL=30" \
+        > /etc/hermes-tv/agent.env
 fi
 chgrp hermes-tv /etc/hermes-tv/agent.env && chmod 640 /etc/hermes-tv/agent.env
 

@@ -38,8 +38,14 @@ Alles läuft direkt in einem Linux-Container unter TrueNAS als systemd-Dienste. 
    ./nativ/install.sh
    ```
 
-   Das Skript installiert Chromium, Xvfb, ffmpeg, go2rtc und die Python-Umgebung nach `/opt/hermes-tv`, lädt die NVIDIA-Bibliotheken in genau der Version des TrueNAS-Treibers (ohne Kernelmodul), startet den Konfigurator und richtet drei Dienste ein: `hermes-tv-go2rtc`, `hermes-tv-controller`, `hermes-tv-renderer`.
-4. **Prüfen:**
+   Das Skript installiert Chromium, Xvfb, ffmpeg, go2rtc und die Python-Umgebung nach `/opt/hermes-tv`, lädt die NVIDIA-Bibliotheken in genau der Version des TrueNAS-Treibers (ohne Kernelmodul), legt Grundeinstellungen an und richtet drei Dienste ein: `hermes-tv-go2rtc`, `hermes-tv-controller`, `hermes-tv-renderer`.
+4. **Einstellen im Browser:** `http://<TrueNAS-IP>:6789/einstellungen/` öffnen. Beim ersten Aufruf ein Passwort festlegen. Dann der Reihe nach:
+   - **Kameras:** Frigate verbinden, die Kameras werden samt Streams übernommen. Anzeigenamen, Sprach-Aliase und Gruppen eintragen.
+   - **Fernseher:** Standard-Eingang nach „Hermes, fertig“, Anzeigezeit, Ereignisse.
+   - **Home Assistant:** Adresse und Token, verbinden, dann die Werte für den Startbildschirm aus der Entity-Liste wählen.
+   - **MQTT:** Broker eintragen (wird oft aus Frigate übernommen) und testen.
+   - **Speichern.** Der Steuerdienst übernimmt alles sofort, go2rtc und der Renderer starten bei Bedarf selbst neu.
+5. **Prüfen:**
 
    ```bash
    journalctl -u hermes-tv-renderer -f
@@ -48,11 +54,11 @@ Alles läuft direkt in einem Linux-Container unter TrueNAS als systemd-Dienste. 
 
    Steht beim Renderer „NVIDIA“ oder „Tesla V100“, rechnet die GPU. Steht dort „SwiftShader“, läuft WebGL in Software – das Dashboard funktioniert, God's Eye View wird aber langsam.
 
-**Frigate als TrueNAS-App:** Im Konfigurator die IP von TrueNAS und den Web-Port der App angeben (z. B. `192.168.178.99:30193`). Ist das der Port mit Anmeldung (HTTPS), wechselt der Konfigurator selbst auf HTTPS und fragt nach einem Frigate-Benutzer. Die Zugangsdaten landen in `/opt/hermes-tv/.env`; der Steuerdienst meldet sich damit an und liefert die Vorschaubilder der Ereignisse aus.
+**Frigate als TrueNAS-App:** Auf der Einstellungsseite die IP von TrueNAS und den Web-Port der App angeben (z. B. `192.168.178.99:30193`). Ist das der Port mit Anmeldung (HTTPS), wechselt die Seite selbst auf HTTPS und meldet, dass Frigate-Benutzer und Passwort nötig sind. Der Steuerdienst meldet sich damit an und liefert auch die Vorschaubilder der Ereignisse aus.
 
 Von außen: Oberfläche `http://<TrueNAS-IP>:6789/ui/`, MCP für Hermes `http://<TrueNAS-IP>:6789/mcp`, Stream für den Pi `http://<TrueNAS-IP>:6789/stream.ts`.
 
-Aktualisieren: `git pull && ./nativ/install.sh --update`. Neu konfigurieren: `python3 /opt/hermes-tv/konfigurator.py --nativ`.
+Aktualisieren: `git pull && ./nativ/install.sh --update`. Die Einstellungen liegen in `/opt/hermes-tv/config/` (Passwort der Einstellungsseite vergessen: `zugang.json` dort löschen, dann neu festlegen).
 
 Der Renderer probiert der Reihe nach: Xorg direkt auf der GPU, Xvfb mit GPU über Vulkan, Xvfb in Software (`RENDER_MODUS` in `/opt/hermes-tv/.env` legt das fest). Kodiert wird mit NVENC, wenn die GPU erreichbar ist, sonst mit x264.
 
@@ -63,12 +69,12 @@ Voraussetzung: Docker mit Compose und das NVIDIA Container Toolkit auf dem Rechn
 ```bash
 git clone https://github.com/Maxmhl/Hermes-TV-Dashboard.git
 cd Hermes-TV-Dashboard
-python3 konfigurator.py
+cp .env.example .env
+cp config/go2rtc.example.yaml config/go2rtc.yaml
+docker compose up -d --build
 ```
 
-Der Konfigurator führt im Terminal durch neun Schritte: Er prüft Docker, NVIDIA-Toolkit und GPU, holt die Kameras samt Streams aus Frigate, fragt Fernseher-Rückgabe und Ereignisse ab, testet MQTT und Home Assistant und schlägt passende Entities für den Startbildschirm vor. Am Ende schreibt er `.env`, `config/hermes-tv.yaml`, `config/go2rtc.yaml` und `pi/agent.env` und startet auf Wunsch `docker compose up -d --build`. Er lässt sich jederzeit erneut ausführen; vorhandene Dateien werden vorher als `.bak` gesichert. Er braucht nur Python 3 ohne Zusatzpakete.
-
-Von Hand geht es weiterhin mit den `.example`-Dateien (`.env.example`, `config/*.example.yaml`).
+Danach alles Weitere unter `http://<server>:8080/einstellungen/`. Einstellungen für den Renderer (GPU, Bitrate) gelten bei Docker erst nach `docker compose up -d`, weil sie aus `.env` kommen.
 
 Prüfen:
 
@@ -96,7 +102,7 @@ sudo ./install.sh      # fragt Server-IP, MQTT und CEC-Gerät ab
 sudo reboot
 ```
 
-Später ändern: `sudo python3 konfigurator.py --pi` im Repo-Ordner (oder `sudo ./install.sh --neu`).
+Die Werte stehen auf der Einstellungsseite unter „Raspberry Pi“. Später ändern: `sudo ./install.sh --neu`.
 
 Der Pi holt den Stream per HTTP über den Port des Steuerdienstes (`http://<IP>:6789/stream.ts`), es muss also kein weiterer Port erreichbar sein. Danach laufen zwei Dienste: `hermes-tv-player` (mpv, spielt den Stream) und `hermes-tv-agent` (CEC-Befehle per MQTT). Logs: `journalctl -u hermes-tv-agent -f`.
 
@@ -127,6 +133,7 @@ Das genaue Format hängt von der Hermes-Version ab, siehe dessen Dokumentation.
 | Methode | Pfad | Inhalt |
 | --- | --- | --- |
 | GET | `/api/status` | Gesamter Zustand |
+| GET | `/einstellungen/` | Einstellungsseite (mit Passwort) |
 | GET | `/api/kameras` | Kameras und Gruppen |
 | GET | `/stream.ts` | Der Dashboard-Stream als MPEG-TS (für den Pi) |
 | POST | `/api/anzeigen` | `{"ansicht", "kameras", "ort", "dauer_s"}` |

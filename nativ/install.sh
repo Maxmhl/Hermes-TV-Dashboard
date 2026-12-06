@@ -2,8 +2,9 @@
 # Installiert das Hermes TV-Dashboard direkt in einem Linux-Container (TrueNAS → Container),
 # ohne Docker. Getestet für Debian 12; Ubuntu 22.04/24.04 bekommt Google Chrome statt Chromium.
 #
-# Aufruf im Container, im Repo-Ordner:   sudo ./nativ/install.sh
-# Nur aktualisieren (ohne Konfigurator):  sudo ./nativ/install.sh --update
+# Aufruf im Container, im Repo-Ordner:   ./nativ/install.sh   (als root)
+# Aktualisieren nach git pull:          ./nativ/install.sh --update
+# Eingestellt wird danach im Browser:    http://<Adresse>:6789/einstellungen/
 set -euo pipefail
 
 ZIEL=/opt/hermes-tv
@@ -87,8 +88,10 @@ fi
 # --- 4. Programm nach /opt/hermes-tv ------------------------------------------------------------
 log "Programm nach $ZIEL kopieren"
 install -d "$ZIEL" "$ZIEL/config"
-cp -r "$REPO/controller" "$REPO/ui" "$REPO/renderer" "$REPO/konfigurator.py" "$ZIEL/"
-chmod +x "$ZIEL/renderer/"*.sh "$ZIEL/konfigurator.py"
+rm -rf "$ZIEL/ui"
+cp -r "$REPO/controller" "$REPO/ui" "$REPO/renderer" "$ZIEL/"
+rm -f "$ZIEL/konfigurator.py"
+chmod +x "$ZIEL/renderer/"*.sh
 [ -d "$ZIEL/venv" ] || python3 -m venv "$ZIEL/venv"
 "$ZIEL/venv/bin/pip" install --quiet --upgrade pip
 "$ZIEL/venv/bin/pip" install --quiet "$ZIEL/controller"
@@ -97,18 +100,27 @@ log "Dienste einrichten"
 install -m 644 "$REPO"/nativ/hermes-tv-*.service /etc/systemd/system/
 systemctl daemon-reload
 
-# --- 5. Konfigurieren und starten -----------------------------------------------------------------
-if [ "$UPDATE" -eq 0 ] || [ ! -f "$ZIEL/config/hermes-tv.yaml" ]; then
-    HERMES_TV_INSTALL=1 python3 "$ZIEL/konfigurator.py" --nativ
+# --- 5. Grundeinstellungen anlegen und starten -------------------------------------------------------
+if [ ! -f "$ZIEL/.env" ]; then
+    log "Grundeinstellungen anlegen"
+    printf '%s\n' \
+        CONTROLLER_PORT=6789 RENDER_MODUS=auto ENCODER=auto GPU_INDEX=0 BITRATE=5M FPS=30 \
+        GO2RTC_API_PORT=1984 GO2RTC_RTSP_PORT=8554 GO2RTC_WEBRTC_PORT=8555 \
+        UI_URL=http://127.0.0.1:6789/ui/ STREAM_ZIEL=rtsp://127.0.0.1:8554/hermes-tv > "$ZIEL/.env"
+    chmod 600 "$ZIEL/.env"
 fi
+[ -f "$ZIEL/config/hermes-tv.yaml" ] || printf 'go2rtc:\n  url: http://127.0.0.1:1984\n' > "$ZIEL/config/hermes-tv.yaml"
+[ -f "$ZIEL/config/go2rtc.yaml" ] || printf 'api:\n  listen: ":1984"\n  origin: "*"\nrtsp:\n  listen: ":8554"\nwebrtc:\n  listen: ":8555"\nstreams:\n  hermes-tv:\n' > "$ZIEL/config/go2rtc.yaml"
+chmod 600 "$ZIEL/config/hermes-tv.yaml"
+
 systemctl enable hermes-tv-go2rtc hermes-tv-controller hermes-tv-renderer >/dev/null
 systemctl restart hermes-tv-go2rtc hermes-tv-controller hermes-tv-renderer
 
+PORT="$(grep -E '^CONTROLLER_PORT=' "$ZIEL/.env" | cut -d= -f2)"
 IP="$(hostname -I | awk '{print $1}')"
 echo
-log "Fertig"
-echo "   Status:      systemctl status hermes-tv-renderer"
-echo "   Logs:        journalctl -u hermes-tv-renderer -u hermes-tv-controller -f"
-echo "   Vorschau:    http://$IP:$(grep -E '^CONTROLLER_PORT=' $ZIEL/.env | cut -d= -f2)/ui/"
-echo "   GPU-Check:   curl -s http://127.0.0.1:$(grep -E '^CONTROLLER_PORT=' $ZIEL/.env | cut -d= -f2)/api/status | grep -o '\"renderer\":{[^}]*}'"
-echo "   Neu konfigurieren: sudo python3 $ZIEL/konfigurator.py --nativ"
+log "Fertig – alles Weitere im Browser"
+echo "   Einstellungen:  http://<TrueNAS-IP>:$PORT/einstellungen/   (über die Weiterleitung in TrueNAS)"
+echo "                   http://$IP:$PORT/einstellungen/   (direkt am Container)"
+echo "   Beim ersten Aufruf legst du dort ein Passwort fest."
+echo "   Logs:           journalctl -u hermes-tv-controller -u hermes-tv-renderer -f"

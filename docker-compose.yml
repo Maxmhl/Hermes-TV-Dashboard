@@ -1,5 +1,6 @@
 # Hermes TV-Dashboard – läuft auf dem Rechner mit den V100.
-# Vorher: config/hermes-tv.yaml und config/go2rtc.yaml aus den .example-Dateien anlegen, .env aus .env.example.
+# Vorher: config/go2rtc.yaml aus config/go2rtc.example.yaml und .env aus .env.example anlegen.
+# Danach alles Weitere im Browser: http://<server>:8080/einstellungen/
 
 services:
   go2rtc:
@@ -22,7 +23,7 @@ services:
     ports:
       - "${CONTROLLER_PORT:-8080}:8080"       # REST, MCP (/mcp) und Oberfläche (/ui/)
     volumes:
-      - ./config/hermes-tv.yaml:/config/hermes-tv.yaml:ro
+      - ./config:/config                       # die Einstellungsseite schreibt hier hinein
 
   tv-renderer:
     build: ./renderer
