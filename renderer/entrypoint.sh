@@ -44,13 +44,16 @@ starte_nvidia() {
     log "Starte Xorg auf GPU $GPU_INDEX ($busid)"
     Xorg :0 -config /tmp/xorg.conf -noreset -nolisten tcp -novtswitch -sharevts -keeptty \
         -logfile /tmp/Xorg.0.log >/dev/null 2>&1 &
-    if warte_auf_x; then
+    local xpid=$!
+    if warte_auf_x && kill -0 "$xpid" 2>/dev/null; then
         GPU_FLAGS=(--ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy)
         return 0
     fi
     log "Xorg mit NVIDIA startet nicht, Auszug aus /tmp/Xorg.0.log:"
-    grep -E "\(EE\)" /tmp/Xorg.0.log | head -20
-    pkill Xorg
+    grep -E "\(EE\)" /tmp/Xorg.0.log | grep -vE "logind|module \"(mouse|kbd)\"" | head -12
+    kill "$xpid" 2>/dev/null
+    wait "$xpid" 2>/dev/null   # beendeten Prozess abholen, sonst hält "wait -n" unten ihn für einen Absturz
+    rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
     return 1
 }
 
@@ -67,13 +70,16 @@ starte_xvfb_gpu() {
     # Chromium rechnet WebGL über Vulkan auf der GPU. Die Oberfläche meldet dem Steuerdienst,
     # welche GPU WebGL wirklich benutzt (GET /api/status → renderer).
     nvidia-smi >/dev/null 2>&1 || { log "nvidia-smi findet keine GPU"; return 1; }
-    ls /usr/share/vulkan/icd.d/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.json >/dev/null 2>&1 \
-        || log "Hinweis: kein nvidia_icd.json gefunden – NVIDIA_DRIVER_CAPABILITIES muss 'graphics' enthalten"
     log "Starte Xvfb mit GPU-Beschleunigung über Vulkan"
     Xvfb :0 -screen 0 "${BREITE}x${HOEHE}x24" -nolisten tcp >/dev/null 2>&1 &
     warte_auf_x || { log "Xvfb startet nicht"; exit 1; }
-    GPU_FLAGS=(--ignore-gpu-blocklist --use-angle=vulkan --enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan
-               --disable-vulkan-surface --enable-gpu-rasterization)
+    if ls /usr/share/vulkan/icd.d/nvidia* /etc/vulkan/icd.d/nvidia* >/dev/null 2>&1; then
+        GPU_FLAGS=(--ignore-gpu-blocklist --use-angle=vulkan --enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan
+                   --disable-vulkan-surface --enable-gpu-rasterization --enable-unsafe-swiftshader)
+    else
+        log "Hinweis: keine NVIDIA-Vulkan-Datei (icd.d/nvidia*.json) – WebGL läuft in Software, Video-Encoding trotzdem per NVENC"
+        GPU_FLAGS=(--use-angle=swiftshader --enable-unsafe-swiftshader)
+    fi
 }
 
 [ -n "$BROWSER" ] || { log "Kein Chromium/Chrome gefunden"; exit 1; }
